@@ -205,12 +205,14 @@
   function getAllCameraTiles() {
     const out = [];
     for (const dvr of dvrsList) {
+      if (dvr.enabled === false) continue;
       if (camSelectedBranch !== 'all' && dvr.id !== camSelectedBranch) continue;
-      const chCount = Math.max(1, Math.min(32, Number(dvr.channels || 4)));
+      const chCount = Math.max(1, Math.min(64, Number(dvr.channels_count || dvr.channels || 8)));
       const names = (dvr && dvr.channel_names) || {};
-      const disabled = Array.isArray(dvr.disabled_channels) ? dvr.disabled_channels.map(Number) : [];
+      const hidden = Array.isArray(dvr.hidden_channels) ? dvr.hidden_channels.map(Number) : [];
+      const dead = Array.isArray(dvr.dead_channels) ? dvr.dead_channels.map(Number) : [];
       for (let ch = 1; ch <= chCount; ch++) {
-        if (disabled.includes(ch)) continue;
+        if (hidden.includes(ch) || dead.includes(ch)) continue;
         const key = dvr.id + ':' + ch;
         const ns = noSignalChannels.get(key);
         if (ns && ns > Date.now()) continue;
@@ -244,16 +246,15 @@
   function renderCamBranchBar() {
     const bar = $('camBranchBar');
     if (!bar) return;
-    let totalCh = 0;
-    dvrsList.forEach((d) => { totalCh += Math.max(1, Number(d.channels || 4)); });
-
+    const enabledDvrs = dvrsList.filter((d) => d.enabled !== false);
     const pills = [
-      `<button type="button" class="branch-pill ${camSelectedBranch === 'all' ? 'active' : ''}" data-br="all">🏢 كل الفروع (${dvrsList.length})</button>`,
+      `<button type="button" class="branch-pill ${camSelectedBranch === 'all' ? 'active' : ''}" data-br="all">🏢 كل الفروع (${enabledDvrs.length})</button>`,
     ];
-    for (const d of dvrsList) {
+    for (const d of enabledDvrs) {
       const active = camSelectedBranch === d.id ? 'active' : '';
+      const chCnt = Number(d.channels_count || d.channels || 8);
       pills.push(
-        `<button type="button" class="branch-pill ${active}" data-br="${esc(d.id)}">${esc(d.name)} (${Number(d.channels || 4)})</button>`
+        `<button type="button" class="branch-pill ${active}" data-br="${esc(d.id)}">${esc(d.name)} (${chCnt})</button>`
       );
     }
     bar.innerHTML = pills.join('');
@@ -377,17 +378,39 @@
       }
     };
 
+    const switchSlotToJpegFallback = (st) => {
+      if (cancelled || st.fallbackRunning) return;
+      st.failed = true;
+      st.fallbackRunning = true;
+      st.queue.length = 0;
+      if (st.vid) {
+        try { st.vid.pause(); } catch (_) {}
+        st.vid.style.display = 'none';
+      }
+      startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+    };
+
     const initSlotMse = (st, meta) => {
       const mime = (meta && meta.mime) || 'video/mp4; codecs="avc1.640020"';
       if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(mime)) {
-        st.failed = true;
-        startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+        switchSlotToJpegFallback(st);
         return;
       }
       const ms = new MediaSource();
       st.ms = ms;
       st.msUrl = URL.createObjectURL(ms);
       st.vid.src = st.msUrl;
+
+      st.vid.addEventListener('error', () => {
+        if (!st.playing) switchSlotToJpegFallback(st);
+      }, { once: true });
+
+      // 3.8s watchdog: if Android WebView MediaCodec hasn't decoded a frame, auto-switch seamlessly to JPEG stream!
+      setTimeout(() => {
+        if (!cancelled && boundEpoch === camEpoch && !st.playing && !st.fallbackRunning) {
+          switchSlotToJpegFallback(st);
+        }
+      }, 3800);
 
       ms.addEventListener(
         'sourceopen',
@@ -400,7 +423,7 @@
             const openedAt = Date.now();
 
             const tryPlay = () => {
-              if (st.playing || cancelled || !st.vid || st.vid.readyState < 2) return;
+              if (st.playing || cancelled || !st.vid || st.vid.readyState < 2 || !(st.vid.videoWidth > 0)) return;
               let span = 0;
               try {
                 if (st.vid.buffered && st.vid.buffered.length > 0) {
@@ -415,6 +438,7 @@
               if (span >= 0.2 || Date.now() - openedAt > 1300) {
                 st.playing = true;
                 st.vid.style.display = 'block';
+                if (st.img) st.img.style.display = 'none';
                 if (st.msg) st.msg.style.display = 'none';
                 if (st.dot) st.dot.style.background = '#10b981';
                 st.vid.play().catch(() => {});
@@ -439,8 +463,7 @@
             st.vid.addEventListener('canplay', tryPlay);
             pump(st);
           } catch (_) {
-            st.failed = true;
-            startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+            switchSlotToJpegFallback(st);
           }
         },
         { once: true }
@@ -827,14 +850,55 @@
         }
       } catch (_) {
         if (cancelled || !camModalState || camModalState.epoch !== myModalEpoch) return;
-        if (wantHd) {
-          // Automatic fallback to Sub-Stream SD if legacy channel Main Stream timed out
-          openCamModal(camModalState.tiles, camModalState.index, false);
-        } else {
-          statusEl.textContent = '⚠️ تعذر فتح البث المباشر لهذه الكاميرا حالياً';
-        }
+        startModalJpegFallback();
       }
     })();
+
+    let modalFallbackActive = false;
+    function startModalJpegFallback() {
+      if (cancelled || modalFallbackActive || !camModalState || camModalState.epoch !== myModalEpoch) return;
+      modalFallbackActive = true;
+      try { ctrl.abort(); } catch (_) {}
+      vid.style.display = 'none';
+      const im = $('camModalImg');
+      let sinceSeq = 0;
+      const pollModal = async () => {
+        if (cancelled || !appVisible || !camModalState || camModalState.epoch !== myModalEpoch) return;
+        try {
+          const res = await rpc('cctv_action', {
+            action: 'poll_wall_frames',
+            payload: {
+              exclusive: true,
+              items: [{ dvr_id: tile.dvrId, channel: tile.channel, hd: wantHd, since_seq: sinceSeq }],
+            },
+          });
+          const f = res && res.frames && res.frames[tile.key];
+          if (f && f.ok && f.image) {
+            if (f.latest_seq) sinceSeq = Number(f.latest_seq);
+            im.src = 'data:' + (f.mime || 'image/jpeg') + ';base64,' + f.image;
+            im.style.display = 'block';
+            statusEl.style.display = 'none';
+            $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · وضع التوافق السريع`;
+          } else if (f && f.error && im.style.display === 'none') {
+            statusEl.textContent = '⚠️ ' + f.error;
+          }
+        } catch (_) {}
+        if (!cancelled && camModalState && camModalState.epoch === myModalEpoch) {
+          setTimeout(pollModal, 140);
+        }
+      };
+      pollModal();
+    }
+
+    vid.addEventListener('error', () => {
+      if (vid.style.display === 'none') startModalJpegFallback();
+    }, { once: true });
+
+    setTimeout(() => {
+      if (!cancelled && camModalState && camModalState.epoch === myModalEpoch && vid.style.display === 'none' && !modalFallbackActive) {
+        startModalJpegFallback();
+      }
+    }, 6500);
 
     return {
       stop: () => {
@@ -1272,7 +1336,7 @@
   function renderHomeOverview() {
     const onDevs = devicesList.filter((d) => d.online).length;
     const blkDevs = devicesList.filter((d) => d.blocked).length;
-    const totalCams = dvrsList.reduce((acc, d) => acc + Number(d.channels || 0), 0);
+    const totalCams = dvrsList.filter((d) => d.enabled !== false).reduce((acc, d) => acc + Number(d.channels_count || d.channels || 0), 0);
     const bioOn = bioDevices.filter((d) => d.online).length;
 
     $('homeHeroCard').innerHTML =

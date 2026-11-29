@@ -16,18 +16,24 @@ import android.webkit.DownloadListener;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import androidx.webkit.WebViewAssetLoader;
+
 public class MainActivity extends Activity {
+    private static final String APP_ORIGIN_HOST = "appassets.androidplatform.net";
+    private static final String START_URL = "https://appassets.androidplatform.net/assets/www/index.html";
+
     private WebView webView;
     private FrameLayout rootLayout;
     private View customFullscreenView;
     private WebChromeClient.CustomViewCallback customViewCallback;
 
-    @SuppressLint({"SetJavaScriptEnabled", "AllowUniversalAccessFromFileURLs"})
+    @SuppressLint({"SetJavaScriptEnabled"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -47,15 +53,18 @@ public class MainActivity extends Activity {
         webView.setBackgroundColor(Color.parseColor("#071326"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
 
+        final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                .setDomain(APP_ORIGIN_HOST)
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
         ws.setMediaPlaybackRequiresUserGesture(false);
-        ws.setAllowFileAccess(true);
+        ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(true);
-        ws.setAllowFileAccessFromFileURLs(true);
-        ws.setAllowUniversalAccessFromFileURLs(true);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
         ws.setBuiltInZoomControls(false);
@@ -68,26 +77,47 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                return handleCustomScheme(uri);
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse intercepted = assetLoader.shouldInterceptRequest(request.getUrl());
+                if (intercepted != null) {
+                    return intercepted;
+                }
+                return super.shouldInterceptRequest(view, request);
             }
 
             @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (url == null) return false;
-                return handleCustomScheme(Uri.parse(url));
+            @SuppressWarnings("deprecation")
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                if (url != null) {
+                    WebResourceResponse intercepted = assetLoader.shouldInterceptRequest(Uri.parse(url));
+                    if (intercepted != null) {
+                        return intercepted;
+                    }
+                }
+                return super.shouldInterceptRequest(view, url);
             }
 
-            private boolean handleCustomScheme(Uri uri) {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleNavigation(request.getUrl());
+            }
+
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                if (url == null) return false;
+                return handleNavigation(Uri.parse(url));
+            }
+
+            private boolean handleNavigation(Uri uri) {
                 if (uri == null) return false;
                 String scheme = uri.getScheme();
+                String host = uri.getHost();
                 if (scheme == null) return false;
                 String lower = scheme.toLowerCase();
-                if ("file".equals(lower)) {
+                if (APP_ORIGIN_HOST.equalsIgnoreCase(host) || "blob".equals(lower) || "data".equals(lower) || "about".equals(lower)) {
                     return false;
                 }
-                // Open external links, file downloads, WhatsApp, tel, or RustDesk deep links via Android OS
                 try {
                     Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -145,7 +175,7 @@ public class MainActivity extends Activity {
         ));
         setContentView(rootLayout);
 
-        webView.loadUrl("file:///android_asset/www/index.html");
+        webView.loadUrl(START_URL);
     }
 
     @Override

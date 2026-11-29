@@ -58,8 +58,8 @@ jobs:
       - name: Publish Latest Release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "IT ELKHAWAGA Mobile v1.0.0 (Android APK)"
-          body: "نسخة الأندرويد المستقلة الشاملة (الكاميرات الحية + الأجهزة والإنترنت + التنبيهات والأرشيف + البصمة)"
+          tag_name: v1.1.0
+          name: "IT ELKHAWAGA Mobile v1.1.0 (Android APK)"
+          body: "تحديث v1.1.0: تشغيل الكاميرات الحية على جميع أجهزة الأندرويد عبر نطاق HTTPS آمن داخل التطبيق + تبديل تلقائي فوري"
           files: IT-ELKHAWGA-Mobile.apk
           make_latest: true
