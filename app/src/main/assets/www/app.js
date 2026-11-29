@@ -210,9 +210,10 @@
       const chCount = Math.max(1, Math.min(64, Number(dvr.channels_count || dvr.channels || 8)));
       const names = (dvr && dvr.channel_names) || {};
       const hidden = Array.isArray(dvr.hidden_channels) ? dvr.hidden_channels.map(Number) : [];
+      const offline = dvr.health && Array.isArray(dvr.health.offline_channels) ? dvr.health.offline_channels.map(Number) : [];
       const dead = Array.isArray(dvr.dead_channels) ? dvr.dead_channels.map(Number) : [];
       for (let ch = 1; ch <= chCount; ch++) {
-        if (hidden.includes(ch) || dead.includes(ch)) continue;
+        if (hidden.includes(ch) || offline.includes(ch) || dead.includes(ch)) continue;
         const key = dvr.id + ':' + ch;
         const ns = noSignalChannels.get(key);
         if (ns && ns > Date.now()) continue;
@@ -510,7 +511,12 @@
     }, 1300);
 
     (async () => {
+      // On Android phones, System WebView restricts hardware MediaCodec <video> MSE decoders to 1 active video at a time!
+      // Therefore: use 1-Socket Binary JPEG Push (`format=mjpeg-mux` -> `<img>` Blob URLs, 0 decoder limit!) for multi-camera
+      // grids (2x2 / 3x3), and reserve hardware `<video>` MSE for single-camera 1x1 & enlarged Fullscreen HD!
+      const useBinaryJpegGrid = slots.length >= 2;
       const qs = new URLSearchParams({ tab_sid: TAB_SID });
+      if (useBinaryJpegGrid) qs.set('format', 'mjpeg-mux');
       if (authToken) qs.set('token', authToken);
       const url = activeBaseUrl + '/api/cctv/mse-mux?' + qs.toString();
       const items = slots.map((s) => ({
@@ -520,6 +526,31 @@
         mode: 'h264',
       }));
 
+      const paintBinaryJpegToSlot = (st, jpgBytes) => {
+        if (!st || !st.img || st.decodingJpg) return;
+        st.decodingJpg = true;
+        const blob = new Blob([jpgBytes], { type: 'image/jpeg' });
+        const nextUrl = URL.createObjectURL(blob);
+        const prevUrl = st.jpgObjUrl || '';
+        st.jpgObjUrl = nextUrl;
+        const done = () => {
+          st.decodingJpg = false;
+          if (prevUrl) {
+            try { URL.revokeObjectURL(prevUrl); } catch (_) {}
+          }
+        };
+        st.img.onload = () => {
+          st.playing = true;
+          st.img.style.display = 'block';
+          if (st.vid) st.vid.style.display = 'none';
+          if (st.msg) st.msg.style.display = 'none';
+          if (st.dot) st.dot.style.background = '#10b981';
+          done();
+        };
+        st.img.onerror = done;
+        st.img.src = nextUrl;
+      };
+
       try {
         const resp = await fetch(url, {
           method: 'POST',
@@ -527,7 +558,7 @@
             'Content-Type': 'application/json',
             ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}),
           },
-          body: JSON.stringify({ exclusive: true, items }),
+          body: JSON.stringify({ exclusive: false, items }),
           signal: ctrl.signal,
         });
         if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
@@ -564,7 +595,9 @@
               const payload = acc.slice(off + 6, off + 6 + len);
               const st = slots[slotIdx];
               if (st && !st.failed) {
-                if (pktType === 1) {
+                if (pktType === 4 && payload.byteLength > 12) {
+                  paintBinaryJpegToSlot(st, payload.subarray(9));
+                } else if (pktType === 1) {
                   let meta = {};
                   try { meta = JSON.parse(dec.decode(payload)); } catch (_) {}
                   initSlotMse(st, meta);
@@ -575,17 +608,18 @@
                 } else if (pktType === 3) {
                   let errObj = {};
                   try { errObj = JSON.parse(dec.decode(payload)); } catch (_) {}
-                  st.failed = true;
                   if (errObj.code === 'no_signal') {
+                    st.failed = true;
                     noSignalChannels.set(st.tile.key, Date.now() + 180000);
                     setTimeout(() => {
                       if (!cancelled && boundEpoch === camEpoch) renderCameraWall();
                     }, 50);
                   } else if (errObj.code === 'bridge_fallback') {
+                    st.failed = true;
                     startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
-                  } else {
+                  } else if (!st.playing) {
                     if (st.dot) st.dot.style.background = '#ef4444';
-                    if (st.msg && !st.playing) st.msg.textContent = '📵 ' + (errObj.error || 'بلا إشارة');
+                    if (st.msg) st.msg.textContent = '📵 ' + (errObj.error || 'بلا إشارة');
                   }
                 }
               }
@@ -615,6 +649,9 @@
           }
           if (st.msUrl) {
             try { URL.revokeObjectURL(st.msUrl); } catch (_) {}
+          }
+          if (st.jpgObjUrl) {
+            try { URL.revokeObjectURL(st.jpgObjUrl); } catch (_) {}
           }
           st.queue.length = 0;
         }
@@ -855,39 +892,86 @@
     })();
 
     let modalFallbackActive = false;
+    const fbCtrl = new AbortController();
+    let modalJpgUrl = '';
     function startModalJpegFallback() {
       if (cancelled || modalFallbackActive || !camModalState || camModalState.epoch !== myModalEpoch) return;
       modalFallbackActive = true;
       try { ctrl.abort(); } catch (_) {}
       vid.style.display = 'none';
       const im = $('camModalImg');
-      let sinceSeq = 0;
-      const pollModal = async () => {
-        if (cancelled || !appVisible || !camModalState || camModalState.epoch !== myModalEpoch) return;
+      (async () => {
+        const qs = new URLSearchParams({ tab_sid: TAB_SID + '_mod', format: 'mjpeg-mux' });
+        if (authToken) qs.set('token', authToken);
         try {
-          const res = await rpc('cctv_action', {
-            action: 'poll_wall_frames',
-            payload: {
-              exclusive: true,
-              items: [{ dvr_id: tile.dvrId, channel: tile.channel, hd: wantHd, since_seq: sinceSeq }],
+          const resp = await fetch(activeBaseUrl + '/api/cctv/mse-mux?' + qs.toString(), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}),
             },
+            body: JSON.stringify({
+              exclusive: false,
+              items: [{ dvr_id: tile.dvrId, channel: tile.channel, hd: wantHd }],
+            }),
+            signal: fbCtrl.signal,
           });
-          const f = res && res.frames && res.frames[tile.key];
-          if (f && f.ok && f.image) {
-            if (f.latest_seq) sinceSeq = Number(f.latest_seq);
-            im.src = 'data:' + (f.mime || 'image/jpeg') + ';base64,' + f.image;
-            im.style.display = 'block';
-            statusEl.style.display = 'none';
-            $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · وضع التوافق السريع`;
-          } else if (f && f.error && im.style.display === 'none') {
-            statusEl.textContent = '⚠️ ' + f.error;
+          if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+          const reader = resp.body.getReader();
+          const dec = new TextDecoder('utf-8');
+          let acc = new Uint8Array(0);
+          let decoding = false;
+          while (!cancelled && camModalState && camModalState.epoch === myModalEpoch) {
+            const { done, value } = await reader.read();
+            if (done || cancelled) break;
+            if (!value || !value.byteLength) continue;
+            if (acc.byteLength === 0) acc = value;
+            else {
+              const m = new Uint8Array(acc.byteLength + value.byteLength);
+              m.set(acc, 0);
+              m.set(value, acc.byteLength);
+              acc = m;
+            }
+            let off = 0;
+            while (off + 6 <= acc.byteLength) {
+              const slotIdx = acc[off];
+              const pktType = acc[off + 1];
+              const len =
+                ((acc[off + 2] << 24) >>> 0) +
+                ((acc[off + 3] << 16) >>> 0) +
+                ((acc[off + 4] << 8) >>> 0) +
+                (acc[off + 5] >>> 0);
+              if (off + 6 + len > acc.byteLength) break;
+              if (slotIdx !== 0xff && pktType === 4 && len > 12 && !decoding) {
+                decoding = true;
+                const jpg = acc.slice(off + 6 + 9, off + 6 + len);
+                const nextUrl = URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+                const prevUrl = modalJpgUrl;
+                modalJpgUrl = nextUrl;
+                const finish = () => {
+                  decoding = false;
+                  if (prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch (_) {} }
+                };
+                im.onload = () => {
+                  im.style.display = 'block';
+                  statusEl.style.display = 'none';
+                  $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · بث مباشر فائق التوافق`;
+                  finish();
+                };
+                im.onerror = finish;
+                im.src = nextUrl;
+              } else if (slotIdx !== 0xff && pktType === 3 && im.style.display === 'none') {
+                try {
+                  const eo = JSON.parse(dec.decode(acc.slice(off + 6, off + 6 + len)));
+                  if (eo && eo.error) statusEl.textContent = '⚠️ ' + eo.error;
+                } catch (_) {}
+              }
+              off += 6 + len;
+            }
+            if (off > 0) acc = off === acc.byteLength ? new Uint8Array(0) : acc.slice(off);
           }
         } catch (_) {}
-        if (!cancelled && camModalState && camModalState.epoch === myModalEpoch) {
-          setTimeout(pollModal, 140);
-        }
-      };
-      pollModal();
+      })();
     }
 
     vid.addEventListener('error', () => {
@@ -898,17 +982,21 @@
       if (!cancelled && camModalState && camModalState.epoch === myModalEpoch && vid.style.display === 'none' && !modalFallbackActive) {
         startModalJpegFallback();
       }
-    }, 6500);
+    }, 4500);
 
     return {
       stop: () => {
         cancelled = true;
         if (healthTimer) clearInterval(healthTimer);
         try { ctrl.abort(); } catch (_) {}
+        try { fbCtrl.abort(); } catch (_) {}
         try { vid.pause(); } catch (_) {}
         try { vid.removeAttribute('src'); } catch (_) {}
         if (msUrl) {
           try { URL.revokeObjectURL(msUrl); } catch (_) {}
+        }
+        if (modalJpgUrl) {
+          try { URL.revokeObjectURL(modalJpgUrl); } catch (_) {}
         }
       },
     };
