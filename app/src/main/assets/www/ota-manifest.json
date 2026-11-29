@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.3.2",
-  "otaBuild": 1302,
+  "otaVersion": "1.4.0",
+  "otaBuild": 1400,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "تفعيل نفق Cloudflare السريع غير المحجوب في جميع شبكات مصر (WE / 4G) تلقائياً",
+  "notes": "إضافة زر تشغيل وتكبير صوت المايك المباشر + وضع ملء الشاشة الكامل للشبكة والكاميرا المكبّرة",
   "files": [
     "index.html",
     "app.css",

@@ -14,7 +14,7 @@
       <div class="login-brand">
         <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.3.2 OTA</div>
+          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.4 OTA</div>
           <h1 class="brand-title">منظومة الإدارة المركزية</h1>
         </div>
       </div>
@@ -51,7 +51,7 @@
       <div class="topbar-right">
         <img src="logo.png" alt="Logo" class="topbar-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="topbar-title">IT ELKHAWAGA <span id="topVerBadge" style="font-size:11px;opacity:0.8;font-weight:600;color:#fbbf24;">v1.3.2 OTA</span></div>
+          <div class="topbar-title">IT ELKHAWAGA <span id="topVerBadge" style="font-size:11px;opacity:0.8;font-weight:600;color:#fbbf24;">v1.4 OTA</span></div>
           <div id="activeConnLabel" class="topbar-sub">متصل بالسيرفر</div>
         </div>
       </div>
@@ -78,9 +78,13 @@
               <span id="camPageText" class="cam-page-txt">1/1</span>
               <button type="button" id="camNextPage" class="mini-btn">›</button>
             </div>
-            <button type="button" id="camPlayToggleBtn" class="mini-btn live-on">⏸ إيقاف</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" id="camWallFsBtn" class="mini-btn" title="وضع ملء الشاشة للشبكة">⛶ ملء</button>
+              <button type="button" id="camPlayToggleBtn" class="mini-btn live-on">⏸ إيقاف</button>
+            </div>
           </div>
         </div>
+        <button type="button" id="camExitWallFsBtn" class="wall-fs-exit" style="display:none;">✕ إنهاء ملء الشاشة</button>
         <div id="camGrid" class="cam-grid cols-2"></div>
       </section>
 
@@ -246,7 +250,10 @@
         <div id="camModalTitle" class="cam-modal-title">الكاميرا</div>
         <div id="camModalSub" class="cam-modal-sub">Main Stream HD</div>
       </div>
-      <button type="button" id="camModalHdBtn" class="mini-btn hd-active">HD</button>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button type="button" id="camModalFsBtn" class="mini-btn" title="ملء الشاشة الكامل">⛶ ملء</button>
+        <button type="button" id="camModalHdBtn" class="mini-btn hd-active">HD</button>
+      </div>
     </div>
 
     <div id="camTheaterStage" class="cam-stage">
@@ -255,11 +262,18 @@
       <div id="camModalStatus" class="cam-modal-status">⚡ جاري فتح البث عالي الدقة...</div>
     </div>
 
-    <div class="cam-modal-bottom">
-      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm">‹ السابقة</button>
+    <div id="camAudioVolBar" class="ptz-bar" style="display:none;align-items:center;gap:10px;">
+      <span style="font-size:11.5px;color:#34d399;font-weight:700;">🔊 مستوى المايك:</span>
+      <input type="range" id="camAudioVolSlider" min="50" max="250" value="150" style="flex:1;max-width:190px;accent-color:#10b981;" />
+      <span id="camAudioVolVal" style="font-size:11.5px;color:#f8fafc;min-width:38px;" dir="ltr">150%</span>
+    </div>
+
+    <div id="camModalBottomBar" class="cam-modal-bottom">
+      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm">‹</button>
+      <button type="button" id="camModalAudioBtn" class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);">🔇 صوت</button>
       <button type="button" id="camResetZoomBtn" class="mini-btn">🔍 1x</button>
       <button type="button" id="camPtzToggleBtn" class="mini-btn">🕹️ PTZ</button>
-      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm">التالية ›</button>
+      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm">›</button>
     </div>
 
     <div id="camPtzBar" class="ptz-bar" style="display:none;">

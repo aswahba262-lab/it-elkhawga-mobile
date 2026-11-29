@@ -285,12 +285,14 @@
         const ns = noSignalChannels.get(key);
         if (ns && ns > Date.now()) continue;
         const customName = names[String(ch)] || names[ch] || '';
+        const audArr = Array.isArray(dvr.audio_channels) ? dvr.audio_channels.map(Number) : [];
         out.push({
           key,
           dvrId: dvr.id,
           dvrName: dvr.name || 'فرع',
           dvr,
           channel: ch,
+          hasMic: audArr.includes(ch),
           label: customName ? customName : ('كاميرا ' + ch),
         });
       }
@@ -378,10 +380,14 @@
         const domId = 'mcam_' + idx;
         const fullIdx = camPage * perPage + idx;
         const shortTitle = camSelectedBranch === 'all' ? (t.dvrName + ' · ' + t.label) : t.label;
+        const audOn = isMobAudioPlaying(t.dvrId, t.channel);
+        const micCls = audOn ? 'playing' : (t.hasMic ? 'has-mic' : '');
+        const micTxt = audOn ? '🔊 شغّال' : (t.hasMic ? '🎙️ صوت' : '🔇');
         return (
           `<div class="cam-tile" data-open-idx="${fullIdx}">` +
           `<video id="${domId}_vid" muted playsinline autoplay style="display:none;"></video>` +
           `<img id="${domId}_img" alt="" style="display:none;" />` +
+          `<button type="button" class="cam-tile-mic ${micCls}" data-cam-mic="${fullIdx}">${micTxt}</button>` +
           `<div id="${domId}_msg" class="cam-tile-msg">${camLivePlaying ? '⚡ جاري الاتصال...' : '⏸ البث متوقف مؤقتاً'}</div>` +
           `<div class="cam-tile-label"><span id="${domId}_dot" class="cam-dot"></span><span>${esc(shortTitle)}</span></div>` +
           `</div>`
@@ -754,6 +760,238 @@
     loop();
   }
 
+  // --- Live Camera Audio Engine (AAC + PCM16 G.711 @ Web Audio API with Volume Boost up to 250%) ---
+  let mobAudioCtx = null;
+  let mobAudioGain = null;
+  let mobAudioTarget = null; // { dvrId, channel, label }
+  let mobAudioEpoch = 0;
+  let mobAudioNextTime = 0;
+  let mobAudioAdtsTail = null;
+  let mobAudioVolume = 1.5;
+
+  function isMobAudioPlaying(dvrId, ch) {
+    return Boolean(mobAudioTarget && mobAudioTarget.dvrId === dvrId && Number(mobAudioTarget.channel) === Number(ch));
+  }
+
+  function ensureMobAudioContext() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error('متصفح الهاتف لا يدعم تشغيل الصوت الحي');
+    if (!mobAudioCtx || mobAudioCtx.state === 'closed') {
+      mobAudioCtx = new Ctx();
+      mobAudioGain = mobAudioCtx.createGain();
+      mobAudioGain.gain.value = mobAudioVolume;
+      mobAudioGain.connect(mobAudioCtx.destination);
+    }
+    if (mobAudioCtx.state === 'suspended') {
+      mobAudioCtx.resume().catch(() => {});
+    }
+  }
+
+  function sliceTailAdts(u8, maxFrames) {
+    const slices = [];
+    let i = 0;
+    while (i + 7 <= u8.length) {
+      if (u8[i] === 0xff && (u8[i + 1] & 0xf0) === 0xf0) {
+        const len = ((u8[i + 3] & 0x03) << 11) | (u8[i + 4] << 3) | ((u8[i + 5] & 0xe0) >> 5);
+        if (len >= 7 && i + len <= u8.length) {
+          slices.push(u8.subarray(i, i + len));
+          i += len;
+          continue;
+        }
+      }
+      i += 1;
+    }
+    if (!slices.length) return null;
+    const picked = slices.slice(-maxFrames);
+    let total = 0;
+    picked.forEach((s) => { total += s.length; });
+    const out = new Uint8Array(total);
+    let off = 0;
+    picked.forEach((s) => { out.set(s, off); off += s.length; });
+    return { bytes: out, count: picked.length };
+  }
+
+  async function playMobAudioChunk(chunk, boundEpoch) {
+    if (!chunk || !chunk.data_b64 || !mobAudioCtx || !mobAudioGain) return;
+    if (boundEpoch !== mobAudioEpoch || !mobAudioTarget) return;
+    const bin = atob(chunk.data_b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    if (!u8.length) return;
+
+    if (chunk.format === 'aac') {
+      const prev = mobAudioAdtsTail;
+      mobAudioAdtsTail = sliceTailAdts(u8, 2);
+      let decU8 = u8;
+      let warmCnt = 0;
+      if (prev && prev.bytes && prev.bytes.length) {
+        decU8 = new Uint8Array(prev.bytes.length + u8.length);
+        decU8.set(prev.bytes, 0);
+        decU8.set(u8, prev.bytes.length);
+        warmCnt = prev.count;
+      }
+      try {
+        const ab = await mobAudioCtx.decodeAudioData(decU8.buffer.slice(0));
+        if (boundEpoch !== mobAudioEpoch || !mobAudioTarget) return;
+        const sr = Math.max(8000, Number(chunk.sample_rate || 16000) || 16000);
+        const fc = Math.max(1, Number(chunk.frame_count || 1) || 1);
+        const expDur = (fc * 1024) / sr;
+        const warmOff = warmCnt > 0 ? Math.max(0, Math.min(Math.max(0, ab.duration - expDur), (warmCnt * 1024) / sr)) : 0;
+        const playDur = Math.max(0.01, Math.min(expDur, ab.duration - warmOff));
+        const nowC = mobAudioCtx.currentTime;
+        if (mobAudioNextTime < nowC + 0.04 || mobAudioNextTime > nowC + 1.5) mobAudioNextTime = nowC + 0.28;
+        const src = mobAudioCtx.createBufferSource();
+        src.buffer = ab;
+        src.connect(mobAudioGain);
+        src.start(mobAudioNextTime, warmOff, playDur);
+        mobAudioNextTime += playDur;
+      } catch (_) {}
+      return;
+    }
+
+    const cnt = Math.floor(u8.length / 2);
+    if (cnt <= 0) return;
+    const sr = Math.max(8000, Number(chunk.sample_rate || 8000) || 8000);
+    const ab = mobAudioCtx.createBuffer(1, cnt, sr);
+    const chD = ab.getChannelData(0);
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    for (let i = 0; i < cnt; i++) chD[i] = dv.getInt16(i * 2, true) / 32768;
+    const nowC = mobAudioCtx.currentTime;
+    if (mobAudioNextTime < nowC + 0.04 || mobAudioNextTime > nowC + 1.5) mobAudioNextTime = nowC + 0.26;
+    const src = mobAudioCtx.createBufferSource();
+    src.buffer = ab;
+    src.connect(mobAudioGain);
+    src.start(mobAudioNextTime);
+    mobAudioNextTime += ab.duration;
+  }
+
+  function syncMobAudioUi() {
+    const allT = getAllCameraTiles();
+    document.querySelectorAll('[data-cam-mic]').forEach((btn) => {
+      const idx = Number(btn.getAttribute('data-cam-mic') || 0);
+      const t = allT[idx];
+      if (!t) return;
+      const on = isMobAudioPlaying(t.dvrId, t.channel);
+      btn.className = 'cam-tile-mic ' + (on ? 'playing' : (t.hasMic ? 'has-mic' : ''));
+      btn.textContent = on ? '🔊 شغّال' : (t.hasMic ? '🎙️ صوت' : '🔇');
+    });
+
+    const mBtn = $('camModalAudioBtn');
+    const vBar = $('camAudioVolBar');
+    if (mBtn && camModalState && camModalState.tile) {
+      const on = isMobAudioPlaying(camModalState.tile.dvrId, camModalState.tile.channel);
+      mBtn.textContent = on ? '🔊 كتم الصوت' : '🔇 صوت';
+      mBtn.style.background = on ? 'rgba(16,185,129,0.9)' : '';
+      mBtn.style.color = on ? '#ffffff' : '#34d399';
+      if (vBar) vBar.style.display = on ? 'flex' : 'none';
+    }
+  }
+
+  function stopMobAudio(notifyServer) {
+    const prev = mobAudioTarget;
+    mobAudioEpoch += 1;
+    mobAudioTarget = null;
+    mobAudioNextTime = 0;
+    mobAudioAdtsTail = null;
+    if (mobAudioCtx && mobAudioCtx.state === 'running') {
+      try {
+        if (mobAudioGain) mobAudioGain.disconnect();
+        mobAudioGain = mobAudioCtx.createGain();
+        mobAudioGain.gain.value = mobAudioVolume;
+        mobAudioGain.connect(mobAudioCtx.destination);
+      } catch (_) {}
+    }
+    syncMobAudioUi();
+    if (notifyServer && prev) {
+      rpc('cctv_action', { action: 'stop_audio', payload: { dvr_id: prev.dvrId } }).catch(() => {});
+    }
+  }
+
+  function toggleMobAudio(tile) {
+    if (!tile) return;
+    if (isMobAudioPlaying(tile.dvrId, tile.channel)) {
+      stopMobAudio(true);
+      toast('🔇 تم كتم صوت الكاميرا');
+      return;
+    }
+    try {
+      ensureMobAudioContext();
+    } catch (e) {
+      toast(e.message || 'تعذر تشغيل الصوت');
+      return;
+    }
+    if (mobAudioTarget && mobAudioTarget.dvrId !== tile.dvrId) {
+      rpc('cctv_action', { action: 'stop_audio', payload: { dvr_id: mobAudioTarget.dvrId } }).catch(() => {});
+    }
+    mobAudioEpoch += 1;
+    const myEpoch = mobAudioEpoch;
+    mobAudioTarget = { dvrId: tile.dvrId, channel: tile.channel, label: tile.dvrName + ' · ' + tile.label };
+    mobAudioNextTime = 0;
+    mobAudioAdtsTail = null;
+    syncMobAudioUi();
+    toast('🔊 جاري تشغيل صوت: ' + mobAudioTarget.label);
+
+    let lastSeq = 0;
+    const poll = async () => {
+      if (myEpoch !== mobAudioEpoch || !mobAudioTarget) return;
+      if (!appVisible || (currentTab !== 'cameras' && !camModalState)) {
+        stopMobAudio(true);
+        return;
+      }
+      try {
+        const res = await rpc('cctv_action', {
+          action: 'poll_audio',
+          payload: { dvr_id: tile.dvrId, channel: tile.channel, since_seq: lastSeq },
+        });
+        if (myEpoch !== mobAudioEpoch || !mobAudioTarget) return;
+        if (!res || !res.ok) {
+          stopMobAudio(false);
+          toast((res && res.error) || 'هذه الكاميرا لا تحتوي على مايكروفون');
+          return;
+        }
+        if (typeof res.seq === 'number' && res.seq > lastSeq) lastSeq = res.seq;
+        if (Array.isArray(res.chunks)) {
+          for (const c of res.chunks) await playMobAudioChunk(c, myEpoch);
+        }
+      } catch (_) {}
+      if (myEpoch === mobAudioEpoch && mobAudioTarget) {
+        setTimeout(poll, 240);
+      }
+    };
+    poll();
+  }
+
+  // --- Fullscreen Helpers (Grid Wall & Enlarged Camera) ---
+  async function enterNativeFs(el, wantLandscape) {
+    try {
+      const target = el || document.documentElement;
+      if (!document.fullscreenElement && target.requestFullscreen) {
+        await target.requestFullscreen();
+      }
+      if (wantLandscape && screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function exitNativeFs() {
+    try {
+      if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    } catch (_) {}
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function setWallFullscreen(on) {
+    document.body.classList.toggle('wall-fullscreen', Boolean(on));
+    if ($('camExitWallFsBtn')) $('camExitWallFsBtn').style.display = on ? 'block' : 'none';
+    if (on) enterNativeFs(document.documentElement, true);
+    else exitNativeFs();
+  }
+
   // --- Enlarged Camera Theater Modal (Main Stream HD + Pinch Zoom + Swipe) ---
   let zoomScale = 1;
   let panX = 0;
@@ -779,8 +1017,14 @@
       try { camModalState.player.stop(); } catch (_) {}
     }
 
+    const wasAudioOn = Boolean(mobAudioTarget);
     const nextEpoch = ((camModalState && camModalState.epoch) || 0) + 1;
     camModalState = { tiles: allTiles, index: safeIdx, tile, hd: wantHd, epoch: nextEpoch, player: null };
+
+    if (wasAudioOn && !isMobAudioPlaying(tile.dvrId, tile.channel)) {
+      if (tile.hasMic) toggleMobAudio(tile);
+      else stopMobAudio(true);
+    }
 
     zoomScale = 1;
     panX = 0;
@@ -788,7 +1032,7 @@
     applyTheaterTransform();
 
     $('camModalTitle').textContent = tile.dvrName + ' — ' + tile.label;
-    $('camModalSub').textContent = wantHd ? '✨ Main Stream HD · اسحب للتنقل' : '⚡ Sub Stream SD · اسحب للتنقل';
+    $('camModalSub').textContent = wantHd ? '✨ Main Stream HD · اسحب للتنقل · المس لملء الشاشة' : '⚡ Sub Stream SD · اسحب للتنقل';
     const hdBtn = $('camModalHdBtn');
     hdBtn.textContent = wantHd ? 'HD' : 'SD';
     hdBtn.classList.toggle('hd-active', wantHd);
@@ -798,6 +1042,7 @@
     $('camModalStatus').style.display = 'flex';
     $('camModalStatus').textContent = '⚡ جاري فتح البث المباشر...';
     $('camModal').style.display = 'flex';
+    syncMobAudioUi();
 
     camModalState.player = startSingleMsePlayer(tile, wantHd, nextEpoch);
   }
@@ -808,8 +1053,12 @@
       try { camModalState.player.stop(); } catch (_) {}
     }
     camModalState = null;
+    $('camModal').classList.remove('immersive');
     $('camModal').style.display = 'none';
     $('camPtzBar').style.display = 'none';
+    if ($('camAudioVolBar')) $('camAudioVolBar').style.display = 'none';
+    if (!document.body.classList.contains('wall-fullscreen')) exitNativeFs();
+    syncMobAudioUi();
     if (currentTab === 'cameras' && camLivePlaying) {
       renderCameraWall();
     }
@@ -1576,6 +1825,15 @@
       return;
     }
 
+    const micBtn = e.target.closest('[data-cam-mic]');
+    if (micBtn) {
+      e.stopPropagation();
+      const idx = Number(micBtn.getAttribute('data-cam-mic') || 0);
+      const t = getAllCameraTiles()[idx];
+      if (t) toggleMobAudio(t);
+      return;
+    }
+
     const tileEl = e.target.closest('[data-open-idx]');
     if (tileEl) {
       const idx = Number(tileEl.getAttribute('data-open-idx') || 0);
@@ -1812,10 +2070,43 @@
   });
   $('camPlayToggleBtn').addEventListener('click', () => {
     camLivePlaying = !camLivePlaying;
+    if (!camLivePlaying) stopMobAudio(true);
     renderCameraWall();
   });
+  if ($('camWallFsBtn')) {
+    $('camWallFsBtn').addEventListener('click', () => setWallFullscreen(true));
+  }
+  if ($('camExitWallFsBtn')) {
+    $('camExitWallFsBtn').addEventListener('click', () => setWallFullscreen(false));
+  }
 
   $('camModalClose').addEventListener('click', closeCamModal);
+  if ($('camModalAudioBtn')) {
+    $('camModalAudioBtn').addEventListener('click', () => {
+      if (camModalState && camModalState.tile) toggleMobAudio(camModalState.tile);
+    });
+  }
+  if ($('camAudioVolSlider')) {
+    $('camAudioVolSlider').addEventListener('input', (ev) => {
+      const pct = Number(ev.target.value || 150);
+      mobAudioVolume = pct / 100;
+      if ($('camAudioVolVal')) $('camAudioVolVal').textContent = pct + '%';
+      if (mobAudioGain) mobAudioGain.gain.value = mobAudioVolume;
+    });
+  }
+  if ($('camModalFsBtn')) {
+    $('camModalFsBtn').addEventListener('click', () => {
+      const m = $('camModal');
+      const nextImm = !m.classList.contains('immersive');
+      m.classList.toggle('immersive', nextImm);
+      if (nextImm) {
+        enterNativeFs(m, true);
+        toast('⛶ وضع ملء الشاشة (المس الشاشة لإظهار الأزرار)');
+      } else {
+        exitNativeFs();
+      }
+    });
+  }
   $('camPrevBtn').addEventListener('click', () => {
     if (camModalState) openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
   });
@@ -1891,6 +2182,8 @@
         if (Math.abs(dx) > 65 && dy < 70) {
           if (dx > 0) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
           else openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
+        } else if (Math.abs(dx) < 12 && dy < 12 && $('camModal').classList.contains('immersive')) {
+          $('camModal').classList.remove('immersive');
         }
       }
     }, { passive: true });
@@ -2023,7 +2316,16 @@
       return true;
     }
     if (camModalState) {
+      if ($('camModal').classList.contains('immersive')) {
+        $('camModal').classList.remove('immersive');
+        exitNativeFs();
+        return true;
+      }
       closeCamModal();
+      return true;
+    }
+    if (document.body.classList.contains('wall-fullscreen')) {
+      setWallFullscreen(false);
       return true;
     }
     if (currentTab !== 'cameras' && authToken) {
@@ -2036,6 +2338,7 @@
   window.__onAppVisibility = function (visible) {
     appVisible = Boolean(visible);
     if (!appVisible) {
+      stopMobAudio(true);
       stopWallStreams();
       if (camModalState && camModalState.player) {
         try { camModalState.player.stop(); } catch (_) {}
