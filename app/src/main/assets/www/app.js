@@ -1,0 +1,1847 @@
+(function () {
+  'use strict';
+
+  const DEFAULT_LAN_URL = 'http://192.168.20.164:8790';
+  const DEFAULT_CLOUD_URL = 'https://desktop-04jeumk.tail0632e0.ts.net';
+  const TAB_SID = 'mob_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) =>
+    String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  // --- App State ---
+  let serverMode = localStorage.getItem('itk_mob_srv_mode') || 'auto';
+  let customServerUrl = localStorage.getItem('itk_mob_srv_custom') || '';
+  let activeBaseUrl = DEFAULT_CLOUD_URL;
+  let activeConnType = 'cloud'; // 'lan' | 'cloud' | 'custom'
+
+  let authToken = localStorage.getItem('itk_mob_token') || sessionStorage.getItem('itk_mob_token') || '';
+  let currentUser = localStorage.getItem('itk_mob_user') || 'admin';
+  let currentRole = localStorage.getItem('itk_mob_role') || 'super';
+
+  let currentTab = 'cameras';
+  let appVisible = true;
+
+  // Data caches
+  let dvrsList = [];
+  let camSelectedBranch = 'all';
+  let camCols = 2; // 2x2 default for mobile
+  let camPage = 0;
+  let camLivePlaying = true;
+  let camEpoch = 0;
+  let activeWallSession = null;
+  let camModalState = null; // { tiles, index, hd, epoch, player }
+  let noSignalChannels = new Map();
+
+  let devicesList = [];
+  let groupsList = [];
+  let allowedSites = [];
+  let alertsList = [];
+  let archiveList = [];
+  let waStatus = null;
+  let bioDevices = [];
+  let bioLogs = [];
+  let bioSummary = {};
+
+  // --- Toast ---
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('toastBox');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // --- Server Resolution ---
+  async function probeHealth(baseUrl, timeoutMs) {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => {
+      try { ctrl.abort(); } catch (_) {}
+    }, timeoutMs);
+    try {
+      const r = await fetch(baseUrl.replace(/\/+$/, '') + '/healthz', {
+        method: 'GET',
+        signal: ctrl.signal,
+      });
+      clearTimeout(tm);
+      return Boolean(r && r.ok);
+    } catch (_) {
+      clearTimeout(tm);
+      return false;
+    }
+  }
+
+  async function resolveBestServer() {
+    const badge = $('loginConnBadge');
+    if (badge) {
+      badge.className = 'conn-pill checking';
+      badge.textContent = '⏳ جاري فحص أسرع مسار للسيرفر...';
+    }
+
+    if (serverMode === 'custom' && customServerUrl.trim()) {
+      activeBaseUrl = customServerUrl.trim().replace(/\/+$/, '');
+      activeConnType = 'custom';
+      const ok = await probeHealth(activeBaseUrl, 3500);
+      updateConnUi(ok);
+      return ok;
+    }
+
+    if (serverMode === 'lan') {
+      activeBaseUrl = DEFAULT_LAN_URL;
+      activeConnType = 'lan';
+      const ok = await probeHealth(activeBaseUrl, 2200);
+      updateConnUi(ok);
+      return ok;
+    }
+
+    if (serverMode === 'cloud') {
+      activeBaseUrl = DEFAULT_CLOUD_URL;
+      activeConnType = 'cloud';
+      const ok = await probeHealth(activeBaseUrl, 4500);
+      updateConnUi(ok);
+      return ok;
+    }
+
+    // Auto mode: race LAN (1.1s) first, then Cloud HTTPS
+    const lanOk = await probeHealth(DEFAULT_LAN_URL, 1100);
+    if (lanOk) {
+      activeBaseUrl = DEFAULT_LAN_URL;
+      activeConnType = 'lan';
+      updateConnUi(true);
+      return true;
+    }
+
+    activeBaseUrl = DEFAULT_CLOUD_URL;
+    activeConnType = 'cloud';
+    const cloudOk = await probeHealth(DEFAULT_CLOUD_URL, 5000);
+    updateConnUi(cloudOk);
+    return cloudOk;
+  }
+
+  function updateConnUi(ok) {
+    const badge = $('loginConnBadge');
+    const lbl = $('activeConnLabel');
+    const desc =
+      activeConnType === 'lan'
+        ? '⚡ شبكة داخلية فائقة السرعة (LAN)'
+        : activeConnType === 'custom'
+        ? '🔗 سيرفر مخصص'
+        : '☁️ اتصال سحابي مشفّر (HTTPS)';
+
+    if (badge) {
+      if (ok) {
+        badge.className = 'conn-pill ok';
+        badge.textContent = '🟢 متصل — ' + desc;
+      } else {
+        badge.className = 'conn-pill err';
+        badge.textContent = '🔴 تعذر الوصول للسيرفر حالياً — تأكد من الإنترنت';
+      }
+    }
+    if (lbl) {
+      lbl.textContent = (ok ? '🟢 ' : '⚠️ ') + desc + ' · ' + currentUser;
+      lbl.style.color = ok ? '#34d399' : '#fca5a5';
+    }
+  }
+
+  // --- RPC Helper ---
+  async function rpc(cmd, args) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+    const resp = await fetch(activeBaseUrl + '/api/rpc', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ cmd, args: args || {} }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.status === 401) {
+      handleForceLogout('انتهت الجلسة، يرجى تسجيل الدخول مجدداً');
+      throw new Error('Unauthorized');
+    }
+    if (!resp.ok) {
+      throw new Error(data.error || ('HTTP ' + resp.status));
+    }
+    return data.result;
+  }
+
+  function saveSession(tok, user, role, remember) {
+    authToken = tok || '';
+    currentUser = user || 'admin';
+    currentRole = role || 'admin';
+    sessionStorage.setItem('itk_mob_token', authToken);
+    if (remember !== false) {
+      localStorage.setItem('itk_mob_token', authToken);
+      localStorage.setItem('itk_mob_user', currentUser);
+      localStorage.setItem('itk_mob_role', currentRole);
+    } else {
+      localStorage.removeItem('itk_mob_token');
+    }
+  }
+
+  function handleForceLogout(msg) {
+    stopWallStreams();
+    closeCamModal();
+    authToken = '';
+    localStorage.removeItem('itk_mob_token');
+    sessionStorage.removeItem('itk_mob_token');
+    $('appShell').style.display = 'none';
+    $('loginScreen').style.display = 'flex';
+    $('logoutBtn').style.display = 'none';
+    if (msg) {
+      const eb = $('loginError');
+      eb.textContent = msg;
+      eb.style.display = 'block';
+    }
+  }
+
+  // =========================================================================
+  // 1. LIVE CAMERAS ENGINE (1-Socket fMP4/MSE + Touch Theater Modal)
+  // =========================================================================
+  function getAllCameraTiles() {
+    const out = [];
+    for (const dvr of dvrsList) {
+      if (camSelectedBranch !== 'all' && dvr.id !== camSelectedBranch) continue;
+      const chCount = Math.max(1, Math.min(32, Number(dvr.channels || 4)));
+      const names = (dvr && dvr.channel_names) || {};
+      const disabled = Array.isArray(dvr.disabled_channels) ? dvr.disabled_channels.map(Number) : [];
+      for (let ch = 1; ch <= chCount; ch++) {
+        if (disabled.includes(ch)) continue;
+        const key = dvr.id + ':' + ch;
+        const ns = noSignalChannels.get(key);
+        if (ns && ns > Date.now()) continue;
+        const customName = names[String(ch)] || names[ch] || '';
+        out.push({
+          key,
+          dvrId: dvr.id,
+          dvrName: dvr.name || 'فرع',
+          dvr,
+          channel: ch,
+          label: customName ? customName : ('كاميرا ' + ch),
+        });
+      }
+    }
+    return out;
+  }
+
+  async function loadCamerasConfig(silent) {
+    try {
+      const res = await rpc('cctv_list_dvrs', {});
+      if (res && Array.isArray(res.dvrs)) {
+        dvrsList = res.dvrs;
+      }
+      renderCamBranchBar();
+      renderCameraWall();
+    } catch (e) {
+      if (!silent) toast('تعذر جلب قائمة الكاميرات: ' + (e.message || e));
+    }
+  }
+
+  function renderCamBranchBar() {
+    const bar = $('camBranchBar');
+    if (!bar) return;
+    let totalCh = 0;
+    dvrsList.forEach((d) => { totalCh += Math.max(1, Number(d.channels || 4)); });
+
+    const pills = [
+      `<button type="button" class="branch-pill ${camSelectedBranch === 'all' ? 'active' : ''}" data-br="all">🏢 كل الفروع (${dvrsList.length})</button>`,
+    ];
+    for (const d of dvrsList) {
+      const active = camSelectedBranch === d.id ? 'active' : '';
+      pills.push(
+        `<button type="button" class="branch-pill ${active}" data-br="${esc(d.id)}">${esc(d.name)} (${Number(d.channels || 4)})</button>`
+      );
+    }
+    bar.innerHTML = pills.join('');
+  }
+
+  function stopWallStreams() {
+    camEpoch += 1;
+    if (activeWallSession && typeof activeWallSession.stop === 'function') {
+      try { activeWallSession.stop(); } catch (_) {}
+    }
+    activeWallSession = null;
+  }
+
+  function renderCameraWall() {
+    stopWallStreams();
+    const grid = $('camGrid');
+    if (!grid) return;
+
+    grid.className = 'cam-grid cols-' + camCols;
+    document.querySelectorAll('[data-cam-cols]').forEach((b) => {
+      b.classList.toggle('active', Number(b.getAttribute('data-cam-cols')) === camCols);
+    });
+
+    const playBtn = $('camPlayToggleBtn');
+    if (playBtn) {
+      playBtn.textContent = camLivePlaying ? '⏸ إيقاف' : '▶ تشغيل';
+      playBtn.classList.toggle('live-on', camLivePlaying);
+    }
+
+    const allTiles = getAllCameraTiles();
+    if (!allTiles.length) {
+      $('camPagerWrap').style.display = 'none';
+      grid.className = 'cam-grid cols-1';
+      grid.innerHTML = '<div class="empty-state">لا توجد كاميرات متاحة في هذا الفرع حالياً</div>';
+      return;
+    }
+
+    const perPage = camCols * camCols;
+    const totalPages = Math.max(1, Math.ceil(allTiles.length / perPage));
+    if (camPage >= totalPages) camPage = 0;
+    const pageTiles = allTiles.slice(camPage * perPage, (camPage + 1) * perPage);
+
+    const pager = $('camPagerWrap');
+    if (totalPages > 1) {
+      pager.style.display = 'inline-flex';
+      $('camPageText').textContent = (camPage + 1) + '/' + totalPages;
+    } else {
+      pager.style.display = 'none';
+    }
+
+    grid.innerHTML = pageTiles
+      .map((t, idx) => {
+        const domId = 'mcam_' + idx;
+        const fullIdx = camPage * perPage + idx;
+        const shortTitle = camSelectedBranch === 'all' ? (t.dvrName + ' · ' + t.label) : t.label;
+        return (
+          `<div class="cam-tile" data-open-idx="${fullIdx}">` +
+          `<video id="${domId}_vid" muted playsinline autoplay style="display:none;"></video>` +
+          `<img id="${domId}_img" alt="" style="display:none;" />` +
+          `<div id="${domId}_msg" class="cam-tile-msg">${camLivePlaying ? '⚡ جاري الاتصال...' : '⏸ البث متوقف مؤقتاً'}</div>` +
+          `<div class="cam-tile-label"><span id="${domId}_dot" class="cam-dot"></span><span>${esc(shortTitle)}</span></div>` +
+          `</div>`
+        );
+      })
+      .join('');
+
+    if (!camLivePlaying || !appVisible || currentTab !== 'cameras') return;
+
+    const myEpoch = camEpoch;
+    activeWallSession = startMobileMuxSession(pageTiles, myEpoch);
+  }
+
+  function startMobileMuxSession(pageTiles, boundEpoch) {
+    let cancelled = false;
+    const ctrl = new AbortController();
+    let healthTimer = null;
+
+    const slots = pageTiles.map((t, idx) => {
+      const domId = 'mcam_' + idx;
+      return {
+        idx,
+        tile: t,
+        vid: $(domId + '_vid'),
+        img: $(domId + '_img'),
+        msg: $(domId + '_msg'),
+        dot: $(domId + '_dot'),
+        ms: null,
+        sb: null,
+        msUrl: '',
+        queue: [],
+        appending: false,
+        playing: false,
+        failed: false,
+        lastPos: -1,
+        stallTicks: 0,
+      };
+    });
+
+    const pump = (st) => {
+      if (cancelled || st.failed || !st.sb || !st.ms || st.ms.readyState !== 'open') return;
+      if (st.appending || st.sb.updating || !st.queue.length) return;
+      st.appending = true;
+      let chunk;
+      if (st.queue.length === 1) {
+        chunk = st.queue.shift();
+      } else {
+        let len = 0;
+        for (let i = 0; i < st.queue.length; i++) len += st.queue[i].byteLength;
+        chunk = new Uint8Array(len);
+        let off = 0;
+        while (st.queue.length) {
+          const p = st.queue.shift();
+          chunk.set(p, off);
+          off += p.byteLength;
+        }
+      }
+      try {
+        st.sb.appendBuffer(chunk);
+      } catch (_) {
+        st.appending = false;
+      }
+    };
+
+    const initSlotMse = (st, meta) => {
+      const mime = (meta && meta.mime) || 'video/mp4; codecs="avc1.640020"';
+      if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(mime)) {
+        st.failed = true;
+        startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+        return;
+      }
+      const ms = new MediaSource();
+      st.ms = ms;
+      st.msUrl = URL.createObjectURL(ms);
+      st.vid.src = st.msUrl;
+
+      ms.addEventListener(
+        'sourceopen',
+        () => {
+          if (cancelled || st.failed || ms.readyState !== 'open') return;
+          try {
+            const sb = ms.addSourceBuffer(mime);
+            sb.mode = 'segments';
+            st.sb = sb;
+            const openedAt = Date.now();
+
+            const tryPlay = () => {
+              if (st.playing || cancelled || !st.vid || st.vid.readyState < 2) return;
+              let span = 0;
+              try {
+                if (st.vid.buffered && st.vid.buffered.length > 0) {
+                  const bi = st.vid.buffered.length - 1;
+                  const b0 = st.vid.buffered.start(bi);
+                  const b1 = st.vid.buffered.end(bi);
+                  span = b1 - b0;
+                  if (span > 0.9) st.vid.currentTime = Math.max(b0, b1 - 0.42);
+                  else if (st.vid.currentTime < b0) st.vid.currentTime = b0;
+                }
+              } catch (_) {}
+              if (span >= 0.2 || Date.now() - openedAt > 1300) {
+                st.playing = true;
+                st.vid.style.display = 'block';
+                if (st.msg) st.msg.style.display = 'none';
+                if (st.dot) st.dot.style.background = '#10b981';
+                st.vid.play().catch(() => {});
+              }
+            };
+
+            sb.addEventListener('updateend', () => {
+              st.appending = false;
+              tryPlay();
+              try {
+                if (!sb.updating && st.vid.buffered && st.vid.buffered.length > 0) {
+                  const s0 = st.vid.buffered.start(0);
+                  if (st.vid.currentTime - s0 > 16) {
+                    sb.remove(s0, st.vid.currentTime - 4);
+                    return;
+                  }
+                }
+              } catch (_) {}
+              pump(st);
+            });
+
+            st.vid.addEventListener('canplay', tryPlay);
+            pump(st);
+          } catch (_) {
+            st.failed = true;
+            startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+          }
+        },
+        { once: true }
+      );
+    };
+
+    // Gap healer & lag keeper
+    healthTimer = setInterval(() => {
+      if (cancelled || boundEpoch !== camEpoch) return;
+      for (const st of slots) {
+        if (!st.playing || !st.vid || !st.vid.buffered || !st.vid.buffered.length) continue;
+        try {
+          const bLen = st.vid.buffered.length;
+          const firstStart = st.vid.buffered.start(0);
+          const lastStart = st.vid.buffered.start(bLen - 1);
+          const bufEnd = st.vid.buffered.end(bLen - 1);
+          if (st.vid.currentTime < firstStart - 0.05) {
+            st.vid.currentTime = firstStart + 0.04;
+          } else if (bLen > 1 && st.vid.currentTime < lastStart - 0.05 && st.vid.currentTime >= st.vid.buffered.end(0) - 0.15) {
+            st.vid.currentTime = Math.max(lastStart, bufEnd - 0.4);
+          }
+          const cur = Number(st.vid.currentTime || 0);
+          if (Math.abs(cur - st.lastPos) < 0.02) {
+            st.stallTicks += 1;
+            if (st.stallTicks >= 2 && bufEnd - cur > 0.35) {
+              st.vid.currentTime = Math.max(lastStart, bufEnd - 0.35);
+              st.vid.play().catch(() => {});
+              st.stallTicks = 0;
+            }
+          } else {
+            st.lastPos = cur;
+            st.stallTicks = 0;
+          }
+          const lag = bufEnd - st.vid.currentTime;
+          if (lag > 8.0) {
+            st.vid.currentTime = Math.max(lastStart, bufEnd - 1.2);
+          } else if (lag > 2.8 && st.vid.playbackRate !== 1.03) {
+            st.vid.playbackRate = 1.03;
+          } else if (lag <= 1.3 && st.vid.playbackRate !== 1.0) {
+            st.vid.playbackRate = 1.0;
+          }
+        } catch (_) {}
+      }
+    }, 1300);
+
+    (async () => {
+      const qs = new URLSearchParams({ tab_sid: TAB_SID });
+      if (authToken) qs.set('token', authToken);
+      const url = activeBaseUrl + '/api/cctv/mse-mux?' + qs.toString();
+      const items = slots.map((s) => ({
+        dvr_id: s.tile.dvrId,
+        channel: s.tile.channel,
+        hd: false,
+        mode: 'h264',
+      }));
+
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}),
+          },
+          body: JSON.stringify({ exclusive: true, items }),
+          signal: ctrl.signal,
+        });
+        if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder('utf-8');
+        let acc = new Uint8Array(0);
+
+        while (!cancelled && boundEpoch === camEpoch) {
+          const { done, value } = await reader.read();
+          if (done || cancelled) break;
+          if (!value || !value.byteLength) continue;
+
+          if (acc.byteLength === 0) acc = value;
+          else {
+            const m = new Uint8Array(acc.byteLength + value.byteLength);
+            m.set(acc, 0);
+            m.set(value, acc.byteLength);
+            acc = m;
+          }
+
+          let off = 0;
+          while (off + 6 <= acc.byteLength) {
+            const slotIdx = acc[off];
+            const pktType = acc[off + 1];
+            const len =
+              ((acc[off + 2] << 24) >>> 0) +
+              ((acc[off + 3] << 16) >>> 0) +
+              ((acc[off + 4] << 8) >>> 0) +
+              (acc[off + 5] >>> 0);
+            if (off + 6 + len > acc.byteLength) break;
+
+            if (slotIdx !== 0xff && pktType !== 0) {
+              const payload = acc.slice(off + 6, off + 6 + len);
+              const st = slots[slotIdx];
+              if (st && !st.failed) {
+                if (pktType === 1) {
+                  let meta = {};
+                  try { meta = JSON.parse(dec.decode(payload)); } catch (_) {}
+                  initSlotMse(st, meta);
+                } else if (pktType === 2) {
+                  st.queue.push(payload);
+                  if (st.queue.length > 30) st.queue.splice(0, st.queue.length - 16);
+                  pump(st);
+                } else if (pktType === 3) {
+                  let errObj = {};
+                  try { errObj = JSON.parse(dec.decode(payload)); } catch (_) {}
+                  st.failed = true;
+                  if (errObj.code === 'no_signal') {
+                    noSignalChannels.set(st.tile.key, Date.now() + 180000);
+                    setTimeout(() => {
+                      if (!cancelled && boundEpoch === camEpoch) renderCameraWall();
+                    }, 50);
+                  } else if (errObj.code === 'bridge_fallback') {
+                    startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+                  } else {
+                    if (st.dot) st.dot.style.background = '#ef4444';
+                    if (st.msg && !st.playing) st.msg.textContent = '📵 ' + (errObj.error || 'بلا إشارة');
+                  }
+                }
+              }
+            }
+            off += 6 + len;
+          }
+          if (off > 0) acc = off === acc.byteLength ? new Uint8Array(0) : acc.slice(off);
+        }
+      } catch (_) {
+        if (!cancelled && boundEpoch === camEpoch) {
+          slots.forEach((st) => {
+            if (!st.playing) startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+          });
+        }
+      }
+    })();
+
+    return {
+      stop: () => {
+        cancelled = true;
+        if (healthTimer) clearInterval(healthTimer);
+        try { ctrl.abort(); } catch (_) {}
+        for (const st of slots) {
+          if (st.vid) {
+            try { st.vid.pause(); } catch (_) {}
+            try { st.vid.removeAttribute('src'); } catch (_) {}
+          }
+          if (st.msUrl) {
+            try { URL.revokeObjectURL(st.msUrl); } catch (_) {}
+          }
+          st.queue.length = 0;
+        }
+      },
+    };
+  }
+
+  function startFallbackSnapshotLoop(st, boundEpoch, isCancelledFn) {
+    let sinceSeq = 0;
+    const loop = async () => {
+      if (isCancelledFn() || boundEpoch !== camEpoch || !appVisible) return;
+      try {
+        const res = await rpc('cctv_action', {
+          action: 'poll_wall_frames',
+          payload: {
+            exclusive: false,
+            items: [{ dvr_id: st.tile.dvrId, channel: st.tile.channel, hd: false, since_seq: sinceSeq }],
+          },
+        });
+        const f = res && res.frames && res.frames[st.tile.key];
+        if (f && f.ok && f.image) {
+          if (f.latest_seq) sinceSeq = Number(f.latest_seq);
+          st.img.src = 'data:' + (f.mime || 'image/jpeg') + ';base64,' + f.image;
+          st.img.style.display = 'block';
+          if (st.msg) st.msg.style.display = 'none';
+          if (st.dot) st.dot.style.background = '#10b981';
+        }
+      } catch (_) {}
+      if (!isCancelledFn() && boundEpoch === camEpoch) {
+        setTimeout(loop, 280);
+      }
+    };
+    loop();
+  }
+
+  // --- Enlarged Camera Theater Modal (Main Stream HD + Pinch Zoom + Swipe) ---
+  let zoomScale = 1;
+  let panX = 0;
+  let panY = 0;
+
+  function applyTheaterTransform() {
+    const v = $('camModalVideo');
+    const im = $('camModalImg');
+    const tr = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+    if (v) v.style.transform = tr;
+    if (im) im.style.transform = tr;
+    if ($('camResetZoomBtn')) $('camResetZoomBtn').textContent = '🔍 ' + zoomScale.toFixed(1) + 'x';
+  }
+
+  function openCamModal(allTiles, index, forceHd) {
+    if (!allTiles || !allTiles.length) return;
+    const safeIdx = ((index % allTiles.length) + allTiles.length) % allTiles.length;
+    const tile = allTiles[safeIdx];
+    const wantHd = forceHd !== undefined ? Boolean(forceHd) : true;
+
+    stopWallStreams();
+    if (camModalState && camModalState.player) {
+      try { camModalState.player.stop(); } catch (_) {}
+    }
+
+    const nextEpoch = ((camModalState && camModalState.epoch) || 0) + 1;
+    camModalState = { tiles: allTiles, index: safeIdx, tile, hd: wantHd, epoch: nextEpoch, player: null };
+
+    zoomScale = 1;
+    panX = 0;
+    panY = 0;
+    applyTheaterTransform();
+
+    $('camModalTitle').textContent = tile.dvrName + ' — ' + tile.label;
+    $('camModalSub').textContent = wantHd ? '✨ Main Stream HD · اسحب للتنقل' : '⚡ Sub Stream SD · اسحب للتنقل';
+    const hdBtn = $('camModalHdBtn');
+    hdBtn.textContent = wantHd ? 'HD' : 'SD';
+    hdBtn.classList.toggle('hd-active', wantHd);
+
+    $('camModalVideo').style.display = 'none';
+    $('camModalImg').style.display = 'none';
+    $('camModalStatus').style.display = 'flex';
+    $('camModalStatus').textContent = '⚡ جاري فتح البث المباشر...';
+    $('camModal').style.display = 'flex';
+
+    camModalState.player = startSingleMsePlayer(tile, wantHd, nextEpoch);
+  }
+
+  function closeCamModal() {
+    if (!camModalState) return;
+    if (camModalState.player) {
+      try { camModalState.player.stop(); } catch (_) {}
+    }
+    camModalState = null;
+    $('camModal').style.display = 'none';
+    $('camPtzBar').style.display = 'none';
+    if (currentTab === 'cameras' && camLivePlaying) {
+      renderCameraWall();
+    }
+  }
+
+  function startSingleMsePlayer(tile, wantHd, myModalEpoch) {
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const vid = $('camModalVideo');
+    const statusEl = $('camModalStatus');
+    let msUrl = '';
+    let healthTimer = null;
+
+    (async () => {
+      const qs = new URLSearchParams({
+        dvr_id: tile.dvrId,
+        channel: String(tile.channel),
+        hd: wantHd ? '1' : '0',
+        mode: 'h264',
+        tab_sid: TAB_SID,
+        _t: String(Date.now()),
+      });
+      if (authToken) qs.set('token', authToken);
+      const url = activeBaseUrl + '/api/cctv/mse?' + qs.toString();
+
+      try {
+        const resp = await fetch(url, {
+          method: 'GET',
+          headers: authToken ? { Authorization: 'Bearer ' + authToken } : {},
+          signal: ctrl.signal,
+        });
+        if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+
+        const mime = resp.headers.get('X-Codec-Mime') || 'video/mp4; codecs="avc1.640020"';
+        const codec = resp.headers.get('X-Video-Codec') || 'H.264';
+        if (typeof MediaSource === 'undefined' || !MediaSource.isTypeSupported(mime)) {
+          throw new Error('MSE unsupported');
+        }
+
+        const ms = new MediaSource();
+        msUrl = URL.createObjectURL(ms);
+        vid.src = msUrl;
+
+        await new Promise((resolve, reject) => {
+          const tm = setTimeout(() => reject(new Error('sourceopen timeout')), 3000);
+          ms.addEventListener('sourceopen', () => { clearTimeout(tm); resolve(); }, { once: true });
+        });
+        if (cancelled) return;
+
+        const sb = ms.addSourceBuffer(mime);
+        sb.mode = 'segments';
+        const queue = [];
+        let appending = false;
+        let started = false;
+        const t0 = Date.now();
+
+        const pump = () => {
+          if (cancelled || !sb || ms.readyState !== 'open' || appending || sb.updating || !queue.length) return;
+          appending = true;
+          let chunk;
+          if (queue.length === 1) chunk = queue.shift();
+          else {
+            let total = 0;
+            for (let i = 0; i < queue.length; i++) total += queue[i].byteLength;
+            chunk = new Uint8Array(total);
+            let off = 0;
+            while (queue.length) { const p = queue.shift(); chunk.set(p, off); off += p.byteLength; }
+          }
+          try { sb.appendBuffer(chunk); } catch (_) { appending = false; }
+        };
+
+        const maybePlay = () => {
+          if (started || cancelled || vid.readyState < 2 || !(vid.videoWidth > 0)) return;
+          let span = 0;
+          try {
+            if (vid.buffered && vid.buffered.length > 0) {
+              const bi = vid.buffered.length - 1;
+              const b0 = vid.buffered.start(bi);
+              const b1 = vid.buffered.end(bi);
+              span = b1 - b0;
+              if (span > 0.9) vid.currentTime = Math.max(b0, b1 - 0.42);
+              else if (vid.currentTime < b0) vid.currentTime = b0;
+            }
+          } catch (_) {}
+          if (span >= 0.22 || vid.readyState >= 3 || Date.now() - t0 > 1250) {
+            started = true;
+            vid.style.display = 'block';
+            statusEl.style.display = 'none';
+            $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · ${codec} · ${vid.videoWidth}×${vid.videoHeight}`;
+            vid.play().catch(() => {});
+          }
+        };
+
+        sb.addEventListener('updateend', () => {
+          appending = false;
+          maybePlay();
+          try {
+            if (!sb.updating && vid.buffered && vid.buffered.length > 0) {
+              const s0 = vid.buffered.start(0);
+              if (vid.currentTime - s0 > 18) {
+                sb.remove(s0, vid.currentTime - 4);
+                return;
+              }
+            }
+          } catch (_) {}
+          pump();
+        });
+        vid.addEventListener('canplay', maybePlay);
+
+        let lastPos = -1;
+        let stalls = 0;
+        healthTimer = setInterval(() => {
+          if (cancelled || !started || !vid.buffered || !vid.buffered.length) return;
+          try {
+            const bLen = vid.buffered.length;
+            const lastStart = vid.buffered.start(bLen - 1);
+            const bufEnd = vid.buffered.end(bLen - 1);
+            const cur = Number(vid.currentTime || 0);
+            if (Math.abs(cur - lastPos) < 0.02) {
+              stalls += 1;
+              if (stalls >= 2 && bufEnd - cur > 0.35) {
+                vid.currentTime = Math.max(lastStart, bufEnd - 0.35);
+                vid.play().catch(() => {});
+                stalls = 0;
+              }
+            } else {
+              lastPos = cur;
+              stalls = 0;
+            }
+          } catch (_) {}
+        }, 1200);
+
+        const reader = resp.body.getReader();
+        while (!cancelled && camModalState && camModalState.epoch === myModalEpoch) {
+          const { done, value } = await reader.read();
+          if (done || cancelled) break;
+          if (value && value.byteLength) {
+            queue.push(value);
+            if (queue.length > 35) queue.splice(0, queue.length - 18);
+            pump();
+          }
+        }
+      } catch (_) {
+        if (cancelled || !camModalState || camModalState.epoch !== myModalEpoch) return;
+        if (wantHd) {
+          // Automatic fallback to Sub-Stream SD if legacy channel Main Stream timed out
+          openCamModal(camModalState.tiles, camModalState.index, false);
+        } else {
+          statusEl.textContent = '⚠️ تعذر فتح البث المباشر لهذه الكاميرا حالياً';
+        }
+      }
+    })();
+
+    return {
+      stop: () => {
+        cancelled = true;
+        if (healthTimer) clearInterval(healthTimer);
+        try { ctrl.abort(); } catch (_) {}
+        try { vid.pause(); } catch (_) {}
+        try { vid.removeAttribute('src'); } catch (_) {}
+        if (msUrl) {
+          try { URL.revokeObjectURL(msUrl); } catch (_) {}
+        }
+      },
+    };
+  }
+
+  // =========================================================================
+  // 2. DEVICES, GROUPS & ALLOWED SITES
+  // =========================================================================
+  async function loadDevicesAndGroups(silent) {
+    try {
+      const [relDevs, lanDevs, grps, sites] = await Promise.all([
+        rpc('get_relay_devices', {}).catch(() => []),
+        rpc('get_devices', {}).catch(() => []),
+        rpc('get_relay_groups', {}).catch(() => ({ groups: [] })),
+        rpc('get_allowed_sites', {}).catch(() => []),
+      ]);
+
+      const rArr = (Array.isArray(relDevs) ? relDevs : (relDevs && relDevs.devices) || []).map((d) => ({ ...d, _src: 'relay' }));
+      const lArr = (Array.isArray(lanDevs) ? lanDevs : (lanDevs && lanDevs.devices) || []).map((d) => ({ ...d, _src: 'lan' }));
+      devicesList = rArr.concat(lArr);
+      groupsList = (grps && Array.isArray(grps.groups)) ? grps.groups : [];
+      allowedSites = Array.isArray(sites) ? sites : [];
+
+      renderDevicesKpis();
+      syncGroupDropdown();
+      renderDevicesCards();
+      renderGroupsCards();
+      renderAllowedSites();
+    } catch (e) {
+      if (!silent) toast('تعذر تحديث الأجهزة: ' + (e.message || e));
+    }
+  }
+
+  function renderDevicesKpis() {
+    const tot = devicesList.length;
+    const onl = devicesList.filter((d) => d.online).length;
+    const blk = devicesList.filter((d) => d.blocked).length;
+    const opn = Math.max(0, tot - blk);
+    $('devKpiTotal').textContent = tot;
+    $('devKpiOnline').textContent = onl;
+    $('devKpiBlocked').textContent = blk;
+    $('devKpiOpen').textContent = opn;
+  }
+
+  function syncGroupDropdown() {
+    const sel = $('devGroupFilter');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML =
+      '<option value="">كل الفروع</option>' +
+      groupsList.map((g) => `<option value="${esc(g.group_id || g.id)}">${esc(g.name)}</option>`).join('');
+    if (prev) sel.value = prev;
+  }
+
+  function getGroupName(gid) {
+    const g = groupsList.find((x) => (x.group_id || x.id) === gid);
+    return g ? g.name : 'بدون مجموعة';
+  }
+
+  function renderDevicesCards() {
+    const box = $('devicesCardsList');
+    if (!box) return;
+    const q = ($('devSearchInput').value || '').trim().toLowerCase();
+    const gf = $('devGroupFilter').value || '';
+
+    const filtered = devicesList.filter((d) => {
+      if (gf && d.group_id !== gf) return false;
+      if (q) {
+        const hay = `${d.label || ''} ${d.hostname || ''} ${d.ip || ''} ${getGroupName(d.group_id)}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      box.innerHTML = '<div class="empty-state">لا توجد أجهزة مطابقة للبحث</div>';
+      return;
+    }
+
+    box.innerHTML = filtered
+      .map((d) => {
+        const id = d.device_id || d.id;
+        const title = d.label || d.hostname || id;
+        const grp = getGroupName(d.group_id);
+        const onlineB = d.online
+          ? '<span class="badge green">🟢 متصل</span>'
+          : '<span class="badge gray">⚫ غير متصل</span>';
+        const netB = d.blocked
+          ? '<span class="badge red">🔒 النت مقفول</span>'
+          : '<span class="badge blue">🌐 النت مفتوح</span>';
+        const usbB = d.usb_blocked ? '<span class="badge amber">🔌 USB مقفول</span>' : '';
+        const rdId = String(d.rustdesk_id || '').trim();
+        const rdPw = String(d.rustdesk_password || 'KH2027kh').trim();
+
+        return (
+          `<div class="card">` +
+          `<div class="card-head-row">` +
+          `<div class="dev-title">${esc(title)}</div>` +
+          `<div style="display:flex;gap:4px;flex-wrap:wrap;">${onlineB}${netB}${usbB}</div>` +
+          `</div>` +
+          `<div class="dev-meta">🏢 ${esc(grp)} · 💻 ${esc(d.hostname || '—')} · 🌐 <span dir="ltr">${esc(d.ip || '—')}</span></div>` +
+          `<div class="act-row">` +
+          `<button type="button" class="act-btn lock" data-dev-cmd="block" data-id="${esc(id)}" data-src="${d._src}">🔒 قفل النت</button>` +
+          `<button type="button" class="act-btn unlock" data-dev-cmd="unblock" data-id="${esc(id)}" data-src="${d._src}">🌐 فتح النت</button>` +
+          `<button type="button" class="act-btn" data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}">${d.usb_blocked ? '🔓 فتح USB' : '🔌 قفل USB'}</button>` +
+          `<button type="button" class="act-btn" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
+          `<button type="button" class="act-btn" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
+          (rdId
+            ? `<button type="button" class="act-btn" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>`
+            : '') +
+          `</div>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  function renderGroupsCards() {
+    const box = $('groupsCardsList');
+    if (!box) return;
+    if (!groupsList.length) {
+      box.innerHTML = '<div class="empty-state">لا توجد مجموعات فروع مسجلة</div>';
+      return;
+    }
+
+    box.innerHTML = groupsList
+      .map((g) => {
+        const gid = g.group_id || g.id;
+        const count = devicesList.filter((d) => d.group_id === gid).length;
+        return (
+          `<div class="card">` +
+          `<div class="card-head-row">` +
+          `<div class="dev-title">🏢 ${esc(g.name)}</div>` +
+          `<span class="badge blue">${count} جهاز</span>` +
+          `</div>` +
+          `<div class="act-row">` +
+          `<button type="button" class="act-btn lock" data-grp-cmd="block" data-gid="${esc(gid)}">🔒 قفل الفرع</button>` +
+          `<button type="button" class="act-btn unlock" data-grp-cmd="unblock" data-gid="${esc(gid)}">🌐 فتح الفرع</button>` +
+          `<button type="button" class="act-btn" data-grp-cmd="usb_block" data-gid="${esc(gid)}">🔌 قفل USB</button>` +
+          `<button type="button" class="act-btn" data-grp-msg="${esc(gid)}" data-gname="${esc(g.name)}">📢 رسالة للفرع</button>` +
+          `</div>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  function renderAllowedSites() {
+    const box = $('allowedSitesChips');
+    if (!box) return;
+    if (!allowedSites.length) {
+      box.innerHTML = '<div class="empty-state" style="width:100%;padding:12px;">لا توجد مواقع مضافة</div>';
+      return;
+    }
+    box.innerHTML = allowedSites
+      .map(
+        (s) =>
+          `<span class="chip" dir="ltr"><span>${esc(s)}</span><button type="button" data-rm-site="${esc(s)}">✕</button></span>`
+      )
+      .join('');
+  }
+
+  // =========================================================================
+  // 3. DLP ALERTS, UPLOADED ARCHIVE & WHATSAPP BOT
+  // =========================================================================
+  async function loadAlertsAndArchive(silent) {
+    try {
+      const ackFilter = $('alertAckSelect').value;
+      const [alrRes, upRes, waRes] = await Promise.all([
+        rpc('get_relay_alerts', { alertType: null, acked: ackFilter === '' ? null : ackFilter }).catch(() => ({ alerts: [], unacked: 0 })),
+        rpc('get_uploaded_files', {
+          channel: $('archiveChannelSel').value || null,
+          search: ($('archiveSearchInp').value || '').trim() || null,
+          page: 1,
+          pageSize: 50,
+          tzOffsetMins: new Date().getTimezoneOffset(),
+        }).catch(() => ({ files: [] })),
+        rpc('get_wa_bot_status', {}).catch(() => null),
+      ]);
+
+      alertsList = Array.isArray(alrRes) ? alrRes : (alrRes && alrRes.alerts) || [];
+      const unacked = Number((alrRes && alrRes.unacked) || 0);
+      const nb = $('navUnreadBadge');
+      if (nb) {
+        nb.textContent = unacked > 99 ? '99+' : String(unacked);
+        nb.style.display = unacked > 0 ? 'inline-block' : 'none';
+      }
+
+      archiveList = (upRes && Array.isArray(upRes.files)) ? upRes.files : [];
+      waStatus = waRes;
+
+      renderAlertsCards();
+      renderArchiveCards();
+      renderWaCard();
+    } catch (e) {
+      if (!silent) toast('تعذر جلب التنبيهات: ' + (e.message || e));
+    }
+  }
+
+  function renderAlertsCards() {
+    const box = $('alertsCardsList');
+    if (!box) return;
+    if (!alertsList.length) {
+      box.innerHTML = '<div class="empty-state">🎉 لا توجد تنبيهات غير مقروءة حالياً</div>';
+      return;
+    }
+
+    box.innerHTML = alertsList
+      .slice(0, 80)
+      .map((a) => {
+        const id = a.id || a.alert_id;
+        const dt = a.created_at ? new Date(a.created_at).toLocaleString('ar-EG') : '';
+        const sev = String(a.severity || 'high').toLowerCase();
+        const badgeCls = sev === 'critical' || sev === 'high' ? 'red' : 'amber';
+        return (
+          `<div class="card">` +
+          `<div class="card-head-row">` +
+          `<span class="badge ${badgeCls}">${esc(a.alert_type || 'تنبيه أمني')}</span>` +
+          `<span style="font-size:11px;color:#94a3b8;">${esc(dt)}</span>` +
+          `</div>` +
+          `<div style="font-size:13px;font-weight:700;margin-top:6px;line-height:1.5;">${esc(a.message || a.title || '')}</div>` +
+          `<div class="dev-meta">💻 ${esc(a.device_label || a.hostname || a.device_id || '—')}</div>` +
+          `<div class="act-row">` +
+          (a.has_screenshot || a.screenshot_b64 || a.alert_type === 'exfil'
+            ? `<button type="button" class="act-btn" data-alr-media="${esc(id)}">🖼️ عرض اللقطة</button>`
+            : '') +
+          (!a.acked
+            ? `<button type="button" class="act-btn unlock" data-alr-ack="${esc(id)}">✓ تأكيد القراءة</button>`
+            : `<span class="badge gray">مقروء</span>`) +
+          `</div>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  function renderArchiveCards() {
+    const box = $('archiveCardsList');
+    if (!box) return;
+    if (!archiveList.length) {
+      box.innerHTML = '<div class="empty-state">لا توجد ملفات مؤرشفة مطابقة</div>';
+      return;
+    }
+
+    box.innerHTML = archiveList
+      .map((f) => {
+        const fid = f.file_id || f.id;
+        const kb = Math.max(1, Math.round(Number(f.file_size || f.size_bytes || 0) / 1024));
+        const dt = f.uploaded_at || f.created_at ? new Date(f.uploaded_at || f.created_at).toLocaleString('ar-EG') : '';
+        const dlUrl =
+          activeBaseUrl +
+          '/api/uploads/' +
+          encodeURIComponent(fid) +
+          '?inline=1' +
+          (authToken ? '&token=' + encodeURIComponent(authToken) : '');
+        const chBadge = String(f.channel || '').includes('whatsapp')
+          ? '<span class="badge green">واتساب ويب</span>'
+          : '<span class="badge blue">متصفح</span>';
+
+        return (
+          `<div class="card">` +
+          `<div class="card-head-row">` +
+          `<div class="dev-title" style="word-break:break-all;">📄 ${esc(f.file_name || fid)}</div>` +
+          chBadge +
+          `</div>` +
+          `<div class="dev-meta">💻 ${esc(f.device_label || f.hostname || '—')} · ${kb} KB · ${esc(dt)}</div>` +
+          (f.recipient ? `<div class="dev-meta">👤 المستلم: ${esc(f.recipient)}</div>` : '') +
+          `<div class="act-row">` +
+          `<a href="${esc(dlUrl)}" target="_blank" class="act-btn unlock" style="text-decoration:none;">⬇ فتح / تحميل الملف الأصلي</a>` +
+          `</div>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  function renderWaCard() {
+    const box = $('waStatusCard');
+    if (!box) return;
+    if (!waStatus) {
+      box.innerHTML = '<div class="empty-state">تعذر جلب حالة بوت الواتساب</div>';
+      return;
+    }
+    const connected = Boolean(waStatus.connected || waStatus.ready);
+    box.innerHTML =
+      `<div class="card-head-row">` +
+      `<strong>💬 بوت تنبيهات الواتساب</strong>` +
+      `<span class="badge ${connected ? 'green' : 'red'}">${connected ? '🟢 متصل ويعمل' : '🔴 غير متصل'}</span>` +
+      `</div>` +
+      `<div class="dev-meta" style="margin-top:8px;">يرسل التنبيهات المصوّرة وتقارير رفع الملفات تلقائياً للإدارة.</div>` +
+      `<div class="act-row">` +
+      `<button type="button" id="waTestMsgBtn" class="act-btn unlock">📨 إرسال رسالة اختبارية الآن</button>` +
+      `</div>`;
+    const btn = $('waTestMsgBtn');
+    if (btn) {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await rpc('send_wa_bot_test', {});
+          toast('✅ تم إرسال رسالة الاختبار على الواتساب');
+        } catch (e) {
+          toast('فشل الإرسال: ' + (e.message || e));
+        }
+        btn.disabled = false;
+      });
+    }
+  }
+
+  // =========================================================================
+  // 4. BIOMETRICS ATTENDANCE CENTER
+  // =========================================================================
+  async function loadBiometricsData(silent) {
+    try {
+      const devId = $('bioDeviceSel').value || '';
+      const q = ($('bioSearchInp').value || '').trim();
+      const res = await rpc('biometrics_action', {
+        action: 'overview',
+        payload: { device_id: devId, search: q, limit: 200 },
+      });
+      if (res && res.ok) {
+        bioDevices = Array.isArray(res.devices) ? res.devices : [];
+        bioLogs = Array.isArray(res.logs) ? res.logs : [];
+        bioSummary = res.summary || {};
+        renderBioKpis();
+        syncBioDeviceSelect();
+        renderBioLogs();
+        renderBioMachines();
+      }
+    } catch (e) {
+      if (!silent) toast('تعذر تحميل بيانات البصمة: ' + (e.message || e));
+    }
+  }
+
+  function renderBioKpis() {
+    const tot = Number(bioSummary.total_devices || bioDevices.length || 0);
+    const onl = Number(bioSummary.online_devices != null ? bioSummary.online_devices : bioDevices.filter((d) => d.online).length);
+    $('bioTotDev').textContent = tot;
+    $('bioOnDev').textContent = onl;
+    $('bioOffDev').textContent = Math.max(0, tot - onl);
+    $('bioTodayCnt').textContent = Number(bioSummary.today_logs || 0);
+  }
+
+  function syncBioDeviceSelect() {
+    const sel = $('bioDeviceSel');
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML =
+      '<option value="">كل الماكينات (' + bioDevices.length + ')</option>' +
+      bioDevices.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
+    if (prev) sel.value = prev;
+  }
+
+  function renderBioLogs() {
+    const box = $('bioLogsList');
+    if (!box) return;
+    const q = ($('bioSearchInp').value || '').trim().toLowerCase();
+    const devF = $('bioDeviceSel').value || '';
+
+    const list = bioLogs.filter((r) => {
+      if (devF && r.device_id !== devF) return false;
+      if (q) {
+        const hay = `${r.employee_id || ''} ${r.employee_name || ''} ${r.branch || ''} ${r.device_name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (!list.length) {
+      box.innerHTML = '<div class="empty-state">لا توجد حركات بصمة مطابقة</div>';
+      return;
+    }
+
+    box.innerHTML = list
+      .slice(0, 150)
+      .map((r) => {
+        const isOut = String(r.punch_type || '').includes('out');
+        const pBadge = isOut
+          ? '<span class="badge amber">انصراف</span>'
+          : '<span class="badge green">حضور</span>';
+        return (
+          `<div class="card" style="padding:10px 12px;">` +
+          `<div class="card-head-row">` +
+          `<div class="dev-title">👤 ${esc(r.employee_name || ('موظف #' + r.employee_id))} <span style="color:#94a3b8;font-size:11.5px;">(#${esc(r.employee_id)})</span></div>` +
+          pBadge +
+          `</div>` +
+          `<div class="dev-meta">🏢 ${esc(r.device_name || r.branch || '—')} · 🕒 <span dir="ltr">${esc(r.punch_time || '')}</span></div>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  function renderBioMachines() {
+    const box = $('bioMachinesList');
+    if (!box) return;
+    if (!bioDevices.length) {
+      box.innerHTML = '<div class="empty-state">لا توجد ماكينات بصمة مضافة</div>';
+      return;
+    }
+    box.innerHTML = bioDevices
+      .map((d) => {
+        const stB = d.online
+          ? `<span class="badge green">🟢 متصل (${Number(d.latency_ms || 1)}ms)</span>`
+          : `<span class="badge red">🔴 مفصول</span>`;
+        return (
+          `<div class="card">` +
+          `<div class="card-head-row">` +
+          `<div class="dev-title">🕒 ${esc(d.name)}</div>` +
+          stB +
+          `</div>` +
+          `<div class="dev-meta">${esc(d.vendor === 'hikvision' ? 'Hikvision' : 'ZKTeco')} · <span dir="ltr">${esc(d.ip)}:${esc(d.port)}</span></div>` +
+          `<div class="act-row">` +
+          `<button type="button" class="act-btn unlock" data-bio-pull="${esc(d.id)}">🔄 سحب البصمات</button>` +
+          `<button type="button" class="act-btn" data-bio-probe="${esc(d.id)}">📡 فحص الاتصال</button>` +
+          `</div>` +
+          `</div>`
+        );
+      })
+      .join('');
+  }
+
+  // =========================================================================
+  // 5. EXECUTIVE HOME TAB
+  // =========================================================================
+  function renderHomeOverview() {
+    const onDevs = devicesList.filter((d) => d.online).length;
+    const blkDevs = devicesList.filter((d) => d.blocked).length;
+    const totalCams = dvrsList.reduce((acc, d) => acc + Number(d.channels || 0), 0);
+    const bioOn = bioDevices.filter((d) => d.online).length;
+
+    $('homeHeroCard').innerHTML =
+      `<div style="font-size:12px;color:var(--gold);font-weight:800;">👋 مرحباً ${esc(currentUser)} (${esc(currentRole)})</div>` +
+      `<div style="font-size:17px;font-weight:900;margin-top:4px;">لوحة تحكم الموبايل الموحّدة</div>` +
+      `<div class="dev-meta" style="margin-top:4px;" dir="ltr">${esc(activeBaseUrl)}</div>`;
+
+    $('homeSummaryGrid').innerHTML =
+      `<div class="card"><div style="font-size:22px;font-weight:900;color:#34d399;">${onDevs}/${devicesList.length}</div><div class="dev-meta">أجهزة الفروع المتصلة (${blkDevs} مقفول)</div></div>` +
+      `<div class="card"><div style="font-size:22px;font-weight:900;color:#38bdf8;">${dvrsList.length} فروع</div><div class="dev-meta">إجمالي ${totalCams} قناة كاميرا مراقبة</div></div>` +
+      `<div class="card"><div style="font-size:22px;font-weight:900;color:#e3b94e;">${bioOn}/${bioDevices.length}</div><div class="dev-meta">ماكينات البصمة المتصلة الآن</div></div>` +
+      `<div class="card"><div style="font-size:22px;font-weight:900;color:#fca5a5;">${alertsList.filter((a) => !a.acked).length}</div><div class="dev-meta">تنبيهات أمنية بانتظار المراجعة</div></div>`;
+  }
+
+  // =========================================================================
+  // NAVIGATION & EVENT BINDINGS
+  // =========================================================================
+  function switchMainTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll('.nav-tab').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    document.querySelectorAll('.tab-view').forEach((s) => {
+      s.classList.toggle('active', s.id === 'tab-' + tab);
+    });
+
+    if (tab === 'cameras') {
+      if (!dvrsList.length) loadCamerasConfig(true);
+      else renderCameraWall();
+    } else {
+      stopWallStreams();
+    }
+
+    if (tab === 'devices') loadDevicesAndGroups(true);
+    if (tab === 'alerts') loadAlertsAndArchive(true);
+    if (tab === 'biometrics') loadBiometricsData(true);
+    if (tab === 'home') renderHomeOverview();
+  }
+
+  async function bootAppAfterLogin() {
+    $('loginScreen').style.display = 'none';
+    $('appShell').style.display = 'flex';
+    $('logoutBtn').style.display = 'inline-flex';
+    updateConnUi(true);
+
+    // Load Cameras immediately + background prefetch other tabs
+    await loadCamerasConfig(true);
+    loadDevicesAndGroups(true);
+    loadAlertsAndArchive(true);
+    loadBiometricsData(true);
+  }
+
+  // Bind UI listeners
+  document.addEventListener('click', async (e) => {
+    const navBtn = e.target.closest('.nav-tab');
+    if (navBtn) {
+      switchMainTab(navBtn.getAttribute('data-tab'));
+      return;
+    }
+
+    const jumpBtn = e.target.closest('[data-jump-tab]');
+    if (jumpBtn) {
+      switchMainTab(jumpBtn.getAttribute('data-jump-tab'));
+      return;
+    }
+
+    const brBtn = e.target.closest('[data-br]');
+    if (brBtn) {
+      camSelectedBranch = brBtn.getAttribute('data-br');
+      camPage = 0;
+      renderCamBranchBar();
+      renderCameraWall();
+      return;
+    }
+
+    const colBtn = e.target.closest('[data-cam-cols]');
+    if (colBtn) {
+      camCols = Number(colBtn.getAttribute('data-cam-cols') || 2);
+      camPage = 0;
+      renderCameraWall();
+      return;
+    }
+
+    const tileEl = e.target.closest('[data-open-idx]');
+    if (tileEl) {
+      const idx = Number(tileEl.getAttribute('data-open-idx') || 0);
+      openCamModal(getAllCameraTiles(), idx, true);
+      return;
+    }
+
+    const ptzBtn = e.target.closest('[data-ptz]');
+    if (ptzBtn && camModalState) {
+      const code = ptzBtn.getAttribute('data-ptz');
+      rpc('cctv_action', {
+        action: 'ptz',
+        payload: { dvr_id: camModalState.tile.dvrId, channel: camModalState.tile.channel, code, speed: 4 },
+      }).catch(() => {});
+      return;
+    }
+
+    // Device subtabs
+    const devSub = e.target.closest('[data-dev-sub]');
+    if (devSub) {
+      const k = devSub.getAttribute('data-dev-sub');
+      document.querySelectorAll('[data-dev-sub]').forEach((b) => b.classList.toggle('active', b === devSub));
+      $('devSubList').style.display = k === 'list' ? 'block' : 'none';
+      $('devSubGroups').style.display = k === 'groups' ? 'block' : 'none';
+      $('devSubSites').style.display = k === 'sites' ? 'block' : 'none';
+      return;
+    }
+
+    // Device command
+    const devCmdBtn = e.target.closest('[data-dev-cmd]');
+    if (devCmdBtn) {
+      const id = devCmdBtn.getAttribute('data-id');
+      const cmd = devCmdBtn.getAttribute('data-dev-cmd');
+      const src = devCmdBtn.getAttribute('data-src');
+      devCmdBtn.disabled = true;
+      try {
+        await rpc(src === 'lan' ? 'send_device_command' : 'send_relay_command', {
+          deviceId: id,
+          command: cmd,
+          token: authToken,
+          actorUsername: currentUser,
+          actorRole: currentRole,
+        });
+        toast('✅ تم إرسال الأمر للجهاز بنجاح');
+        setTimeout(() => loadDevicesAndGroups(true), 900);
+      } catch (err) {
+        toast('فشل إرسال الأمر: ' + (err.message || err));
+      }
+      devCmdBtn.disabled = false;
+      return;
+    }
+
+    // Device live screenshot
+    const shotBtn = e.target.closest('[data-dev-shot]');
+    if (shotBtn) {
+      const id = shotBtn.getAttribute('data-dev-shot');
+      const title = shotBtn.getAttribute('data-title');
+      const src = shotBtn.getAttribute('data-src');
+      $('mediaViewerTitle').textContent = '📸 شاشة: ' + title;
+      $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">⏳ جاري التقاط صورة حية لشاشة الجهاز...</div>';
+      $('mediaViewerModal').style.display = 'flex';
+      try {
+        await rpc('request_screenshot', { deviceId: id, transport: src, mode: 'once' });
+        await new Promise((r) => setTimeout(r, 2400));
+        const shot = await rpc('get_screenshot', { deviceId: id, transport: src });
+        const b64 = (shot && (shot.image || shot.screenshot_b64 || shot.data)) || '';
+        if (b64) {
+          const srcUrl = b64.startsWith('data:') ? b64 : 'data:image/jpeg;base64,' + b64;
+          $('mediaViewerBody').innerHTML = `<img src="${srcUrl}" style="max-width:100%;border-radius:10px;" />`;
+        } else {
+          $('mediaViewerBody').innerHTML = '<div style="color:#fca5a5;">لم تصل اللقطة بعد — تأكد أن الجهاز متصل ثم حاول ثانية</div>';
+        }
+      } catch (err) {
+        $('mediaViewerBody').innerHTML = `<div style="color:#fca5a5;">${esc(err.message || err)}</div>`;
+      }
+      return;
+    }
+
+    // RustDesk mobile deep link
+    const rdBtn = e.target.closest('[data-rd-id]');
+    if (rdBtn) {
+      const rdId = rdBtn.getAttribute('data-rd-id').replace(/\s+/g, '');
+      const rdPw = rdBtn.getAttribute('data-rd-pw') || 'KH2027kh';
+      window.location.href = 'rustdesk://connect/' + encodeURIComponent(rdId) + '?password=' + encodeURIComponent(rdPw);
+      return;
+    }
+
+    // Group command
+    const grpCmdBtn = e.target.closest('[data-grp-cmd]');
+    if (grpCmdBtn) {
+      const gid = grpCmdBtn.getAttribute('data-gid');
+      const cmd = grpCmdBtn.getAttribute('data-grp-cmd');
+      grpCmdBtn.disabled = true;
+      try {
+        await rpc('send_group_command', {
+          groupId: gid,
+          command: cmd,
+          token: authToken,
+          actorUsername: currentUser,
+          actorRole: currentRole,
+        });
+        toast('✅ تم إرسال الأمر لجميع أجهزة الفرع');
+        setTimeout(() => loadDevicesAndGroups(true), 900);
+      } catch (err) {
+        toast('فشل: ' + (err.message || err));
+      }
+      grpCmdBtn.disabled = false;
+      return;
+    }
+
+    const grpMsgBtn = e.target.closest('[data-grp-msg]');
+    if (grpMsgBtn) {
+      const gid = grpMsgBtn.getAttribute('data-gid');
+      const gname = grpMsgBtn.getAttribute('data-gname');
+      const txt = prompt('اكتب نص الرسالة الفورية لأجهزة فرع «' + gname + '»:');
+      if (txt && txt.trim()) {
+        try {
+          await rpc('send_group_command', {
+            groupId: gid,
+            command: 'msg:' + txt.trim(),
+            token: authToken,
+            actorUsername: currentUser,
+            actorRole: currentRole,
+          });
+          toast('📢 تم إرسال الرسالة لشاشات الفرع');
+        } catch (err) {
+          toast('فشل: ' + (err.message || err));
+        }
+      }
+      return;
+    }
+
+    const rmSiteBtn = e.target.closest('[data-rm-site]');
+    if (rmSiteBtn) {
+      const site = rmSiteBtn.getAttribute('data-rm-site');
+      try {
+        await rpc('remove_site', { site });
+        toast('🗑 تم حذف الموقع');
+        loadDevicesAndGroups(true);
+      } catch (err) {
+        toast('فشل: ' + (err.message || err));
+      }
+      return;
+    }
+
+    // Alerts subtabs
+    const alrSub = e.target.closest('[data-alr-sub]');
+    if (alrSub) {
+      const k = alrSub.getAttribute('data-alr-sub');
+      document.querySelectorAll('[data-alr-sub]').forEach((b) => b.classList.toggle('active', b === alrSub));
+      $('alrSubDlp').style.display = k === 'dlp' ? 'block' : 'none';
+      $('alrSubArchive').style.display = k === 'archive' ? 'block' : 'none';
+      $('alrSubWhatsapp').style.display = k === 'whatsapp' ? 'block' : 'none';
+      return;
+    }
+
+    const ackBtn = e.target.closest('[data-alr-ack]');
+    if (ackBtn) {
+      const id = ackBtn.getAttribute('data-alr-ack');
+      try {
+        await rpc('ack_alert', { alertId: id });
+        loadAlertsAndArchive(true);
+      } catch (_) {}
+      return;
+    }
+
+    const mediaBtn = e.target.closest('[data-alr-media]');
+    if (mediaBtn) {
+      const id = mediaBtn.getAttribute('data-alr-media');
+      $('mediaViewerTitle').textContent = '🖼️ لقطة التنبيه الأمني';
+      $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">⏳ جاري تحميل الصورة...</div>';
+      $('mediaViewerModal').style.display = 'flex';
+      try {
+        const m = await rpc('get_alert_media', { alertId: id });
+        const img = (m && (m.screenshot_b64 || m.camera_b64 || m.image)) || '';
+        if (img) {
+          const url = img.startsWith('data:') ? img : 'data:image/jpeg;base64,' + img;
+          $('mediaViewerBody').innerHTML = `<img src="${url}" style="max-width:100%;border-radius:10px;" />`;
+        } else {
+          $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">لا توجد لقطة محفوظة لهذا التنبيه</div>';
+        }
+      } catch (err) {
+        $('mediaViewerBody').innerHTML = `<div style="color:#fca5a5;">${esc(err.message || err)}</div>`;
+      }
+      return;
+    }
+
+    // Biometrics subtabs & actions
+    const bioSub = e.target.closest('[data-bio-sub]');
+    if (bioSub) {
+      const k = bioSub.getAttribute('data-bio-sub');
+      document.querySelectorAll('[data-bio-sub]').forEach((b) => b.classList.toggle('active', b === bioSub));
+      $('bioSubLogs').style.display = k === 'logs' ? 'block' : 'none';
+      $('bioSubMachines').style.display = k === 'machines' ? 'block' : 'none';
+      return;
+    }
+
+    const bioPullBtn = e.target.closest('[data-bio-pull]');
+    if (bioPullBtn) {
+      const id = bioPullBtn.getAttribute('data-bio-pull');
+      bioPullBtn.disabled = true;
+      toast('⏳ جاري سحب البصمات من الماكينة...');
+      try {
+        await rpc('biometrics_action', { action: 'pull_logs', payload: { id } });
+        toast('✅ تم سحب البصمات بنجاح');
+        loadBiometricsData(true);
+      } catch (err) {
+        toast('تعذر السحب: ' + (err.message || err));
+      }
+      bioPullBtn.disabled = false;
+      return;
+    }
+
+    const bioProbeBtn = e.target.closest('[data-bio-probe]');
+    if (bioProbeBtn) {
+      const id = bioProbeBtn.getAttribute('data-bio-probe');
+      try {
+        const r = await rpc('biometrics_action', { action: 'probe_one', payload: { id } });
+        if (r && r.device && r.device.online) toast('🟢 الماكينة متصلة (' + r.device.latency_ms + 'ms)');
+        else toast('🔴 الماكينة غير متصلة حالياً');
+        loadBiometricsData(true);
+      } catch (_) {}
+      return;
+    }
+  });
+
+  // Camera controls
+  $('camPrevPage').addEventListener('click', () => {
+    if (camPage > 0) { camPage -= 1; renderCameraWall(); }
+  });
+  $('camNextPage').addEventListener('click', () => {
+    camPage += 1;
+    renderCameraWall();
+  });
+  $('camPlayToggleBtn').addEventListener('click', () => {
+    camLivePlaying = !camLivePlaying;
+    renderCameraWall();
+  });
+
+  $('camModalClose').addEventListener('click', closeCamModal);
+  $('camPrevBtn').addEventListener('click', () => {
+    if (camModalState) openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
+  });
+  $('camNextBtn').addEventListener('click', () => {
+    if (camModalState) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
+  });
+  $('camModalHdBtn').addEventListener('click', () => {
+    if (camModalState) openCamModal(camModalState.tiles, camModalState.index, !camModalState.hd);
+  });
+  $('camResetZoomBtn').addEventListener('click', () => {
+    zoomScale = zoomScale > 1.1 ? 1 : 2.2;
+    panX = 0;
+    panY = 0;
+    applyTheaterTransform();
+  });
+  $('camPtzToggleBtn').addEventListener('click', () => {
+    const b = $('camPtzBar');
+    b.style.display = b.style.display === 'none' ? 'flex' : 'none';
+  });
+
+  // Touch Pinch-to-Zoom & Swipe on Theater Stage
+  (function initStageTouch() {
+    const stage = $('camTheaterStage');
+    let startDist = 0;
+    let startZoom = 1;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let startPanX = 0;
+    let startPanY = 0;
+    let lastTapAt = 0;
+
+    stage.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        startDist = Math.hypot(dx, dy);
+        startZoom = zoomScale;
+      } else if (e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        startPanX = panX;
+        startPanY = panY;
+        const now = Date.now();
+        if (now - lastTapAt < 280) {
+          zoomScale = zoomScale > 1.1 ? 1 : 2.2;
+          panX = 0;
+          panY = 0;
+          applyTheaterTransform();
+        }
+        lastTapAt = now;
+      }
+    }, { passive: true });
+
+    stage.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && startDist > 10) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        zoomScale = Math.min(4.5, Math.max(1, startZoom * (dist / startDist)));
+        if (zoomScale <= 1.02) { panX = 0; panY = 0; }
+        applyTheaterTransform();
+      } else if (e.touches.length === 1 && zoomScale > 1.05) {
+        panX = startPanX + (e.touches[0].clientX - touchStartX);
+        panY = startPanY + (e.touches[0].clientY - touchStartY);
+        applyTheaterTransform();
+      }
+    }, { passive: true });
+
+    stage.addEventListener('touchend', (e) => {
+      if (zoomScale <= 1.05 && e.changedTouches.length === 1 && camModalState) {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
+        if (Math.abs(dx) > 65 && dy < 70) {
+          if (dx > 0) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
+          else openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
+        }
+      }
+    }, { passive: true });
+  })();
+
+  // Filter inputs
+  $('devSearchInput').addEventListener('input', renderDevicesCards);
+  $('devGroupFilter').addEventListener('change', renderDevicesCards);
+  $('addAllowedSiteBtn').addEventListener('click', async () => {
+    const val = ($('newAllowedSiteInp').value || '').trim();
+    if (!val) return;
+    try {
+      await rpc('add_site', { site: val });
+      $('newAllowedSiteInp').value = '';
+      toast('✅ تمت إضافة الموقع');
+      loadDevicesAndGroups(true);
+    } catch (e) {
+      toast('فشل: ' + (e.message || e));
+    }
+  });
+  $('syncPolicyBtn').addEventListener('click', async () => {
+    try {
+      await rpc('sync_policy_now', {});
+      toast('⚡ تمت مزامنة السياسات مع الفروع');
+    } catch (_) {}
+  });
+
+  $('alertAckSelect').addEventListener('change', () => loadAlertsAndArchive(false));
+  $('ackAllAlertsBtn').addEventListener('click', async () => {
+    try {
+      await rpc('ack_all_alerts', { alertType: null });
+      toast('✓ تم تأكيد قراءة جميع التنبيهات');
+      loadAlertsAndArchive(true);
+    } catch (_) {}
+  });
+  $('archiveSearchInp').addEventListener('input', () => loadAlertsAndArchive(true));
+  $('archiveChannelSel').addEventListener('change', () => loadAlertsAndArchive(true));
+
+  $('bioSearchInp').addEventListener('input', renderBioLogs);
+  $('bioDeviceSel').addEventListener('change', renderBioLogs);
+  $('bioPullAllBtn').addEventListener('click', async () => {
+    toast('⏳ جاري سحب البصمات من جميع الفروع...');
+    try {
+      await rpc('biometrics_action', { action: 'pull_logs', payload: {} });
+      toast('✅ اكتمل سحب البصمات');
+      loadBiometricsData(true);
+    } catch (e) {
+      toast('تعذر السحب: ' + (e.message || e));
+    }
+  });
+
+  $('closeMediaViewerBtn').addEventListener('click', () => {
+    $('mediaViewerModal').style.display = 'none';
+  });
+
+  // Topbar & Server Config Modal
+  $('topRefreshBtn').addEventListener('click', () => {
+    toast('🔄 جاري تحديث البيانات...');
+    switchMainTab(currentTab);
+  });
+
+  const openServerSheet = () => {
+    $('serverModeSelect').value = serverMode;
+    $('customServerInp').value = customServerUrl;
+    $('customServerWrap').style.display = serverMode === 'custom' ? 'block' : 'none';
+    $('serverModal').style.display = 'flex';
+  };
+  $('openServerCfgBtn').addEventListener('click', openServerSheet);
+  $('topServerBtn').addEventListener('click', openServerSheet);
+  $('closeServerModalBtn').addEventListener('click', () => {
+    $('serverModal').style.display = 'none';
+  });
+  $('serverModeSelect').addEventListener('change', (e) => {
+    $('customServerWrap').style.display = e.target.value === 'custom' ? 'block' : 'none';
+  });
+  $('saveServerCfgBtn').addEventListener('click', async () => {
+    serverMode = $('serverModeSelect').value;
+    customServerUrl = ($('customServerInp').value || '').trim();
+    localStorage.setItem('itk_mob_srv_mode', serverMode);
+    localStorage.setItem('itk_mob_srv_custom', customServerUrl);
+    $('serverModal').style.display = 'none';
+    const ok = await resolveBestServer();
+    toast(ok ? '🟢 تم الاتصال بالسيرفر بنجاح' : '🔴 تعذر الوصول للسيرفر المحدد');
+    if (ok && authToken) switchMainTab(currentTab);
+  });
+  $('logoutBtn').addEventListener('click', () => {
+    $('serverModal').style.display = 'none';
+    handleForceLogout('');
+  });
+
+  // Login Form
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const eb = $('loginError');
+    eb.style.display = 'none';
+    const btn = $('loginSubmitBtn');
+    const username = ($('loginUser').value || '').trim();
+    const password = $('loginPass').value || '';
+    const remember = $('loginRemember').checked;
+
+    btn.disabled = true;
+    btn.textContent = '⏳ جاري التحقق والدخول...';
+    try {
+      await resolveBestServer();
+      const res = await rpc('admin_login', { username, password });
+      if (res && res.success && res.token) {
+        saveSession(res.token, res.username || username, res.role || 'admin', remember);
+        if (remember) localStorage.setItem('itk_mob_saved_u', username);
+        await bootAppAfterLogin();
+      } else {
+        eb.textContent = (res && res.error) || 'اسم المستخدم أو كلمة المرور غير صحيحة';
+        eb.style.display = 'block';
+      }
+    } catch (err) {
+      eb.textContent = 'تعذر الاتصال بالسيرفر: ' + (err.message || err);
+      eb.style.display = 'block';
+    }
+    btn.disabled = false;
+    btn.textContent = '🔐 تسجيل الدخول';
+  });
+
+  // Native Android Hardware Back Button & Visibility Hooks
+  window.__handleAndroidBack = function () {
+    if ($('mediaViewerModal').style.display !== 'none') {
+      $('mediaViewerModal').style.display = 'none';
+      return true;
+    }
+    if ($('serverModal').style.display !== 'none') {
+      $('serverModal').style.display = 'none';
+      return true;
+    }
+    if (camModalState) {
+      closeCamModal();
+      return true;
+    }
+    if (currentTab !== 'cameras' && authToken) {
+      switchMainTab('cameras');
+      return true;
+    }
+    return false;
+  };
+
+  window.__onAppVisibility = function (visible) {
+    appVisible = Boolean(visible);
+    if (!appVisible) {
+      stopWallStreams();
+      if (camModalState && camModalState.player) {
+        try { camModalState.player.stop(); } catch (_) {}
+      }
+    } else if (authToken) {
+      if (camModalState) {
+        openCamModal(camModalState.tiles, camModalState.index, camModalState.hd);
+      } else if (currentTab === 'cameras' && camLivePlaying) {
+        renderCameraWall();
+      }
+    }
+  };
+
+  // Boot
+  (async function init() {
+    const savedU = localStorage.getItem('itk_mob_saved_u');
+    if (savedU && $('loginUser')) $('loginUser').value = savedU;
+    const ok = await resolveBestServer();
+    if (ok && authToken) {
+      try {
+        await rpc('get_mode', {});
+        await bootAppAfterLogin();
+        return;
+      } catch (_) {
+        handleForceLogout('');
+      }
+    }
+  })();
+})();

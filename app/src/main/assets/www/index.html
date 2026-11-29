@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#071326" />
+  <title>IT ELKHAWAGA Mobile</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <!-- شاشة تسجيل الدخول المخصصة للموبايل -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
+        <div>
+          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE</div>
+          <h1 class="brand-title">منظومة الإدارة المركزية</h1>
+        </div>
+      </div>
+
+      <div id="loginConnBadge" class="conn-pill checking">⏳ جاري الاتصال التلقائي بالسيرفر...</div>
+
+      <form id="loginForm" autocomplete="on">
+        <label class="field-lbl">اسم المستخدم</label>
+        <input type="text" id="loginUser" class="inp" placeholder="أدخل اسم المستخدم" autocomplete="username" required />
+
+        <label class="field-lbl">كلمة المرور</label>
+        <input type="password" id="loginPass" class="inp" placeholder="أدخل كلمة المرور" autocomplete="current-password" required />
+
+        <label class="chk-row">
+          <input type="checkbox" id="loginRemember" checked />
+          <span>البقاء قيد تسجيل الدخول على هذا الهاتف</span>
+        </label>
+
+        <div id="loginError" class="err-box" style="display:none;"></div>
+
+        <button type="submit" id="loginSubmitBtn" class="btn btn-gold btn-block">🔐 تسجيل الدخول</button>
+      </form>
+
+      <button type="button" id="openServerCfgBtn" class="btn btn-ghost btn-block" style="margin-top:10px;font-size:12.5px;">
+        ⚙️ إعدادات عنوان السيرفر (تلقائي LAN / سحابي)
+      </button>
+    </div>
+  </div>
+
+  <!-- التطبيق الرئيسي -->
+  <div id="appShell" class="app-shell" style="display:none;">
+    <!-- الشريط العلوي الثابت -->
+    <header class="topbar">
+      <div class="topbar-right">
+        <img src="logo.png" alt="Logo" class="topbar-logo" onerror="this.style.display='none'" />
+        <div>
+          <div class="topbar-title">IT ELKHAWAGA</div>
+          <div id="activeConnLabel" class="topbar-sub">متصل بالسيرفر</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="topRefreshBtn" class="icon-pill" title="تحديث">🔄</button>
+        <button type="button" id="topServerBtn" class="icon-pill" title="السيرفر والحساب">⚙️</button>
+      </div>
+    </header>
+
+    <!-- منطقة المحتوى القابلة للتمرير -->
+    <main id="mainScroll" class="main-scroll">
+      <!-- 1. قسم الكاميرات الحية -->
+      <section id="tab-cameras" class="tab-view active">
+        <div class="cam-toolbar">
+          <div id="camBranchBar" class="h-pills"></div>
+          <div class="cam-controls-row">
+            <div class="seg-group">
+              <button type="button" class="seg-btn" data-cam-cols="1">1×1</button>
+              <button type="button" class="seg-btn active" data-cam-cols="2">2×2</button>
+              <button type="button" class="seg-btn" data-cam-cols="3">3×3</button>
+            </div>
+            <div id="camPagerWrap" class="cam-pager" style="display:none;">
+              <button type="button" id="camPrevPage" class="mini-btn">‹</button>
+              <span id="camPageText" class="cam-page-txt">1/1</span>
+              <button type="button" id="camNextPage" class="mini-btn">›</button>
+            </div>
+            <button type="button" id="camPlayToggleBtn" class="mini-btn live-on">⏸ إيقاف</button>
+          </div>
+        </div>
+        <div id="camGrid" class="cam-grid cols-2"></div>
+      </section>
+
+      <!-- 2. قسم الأجهزة والتحكم بالإنترنت -->
+      <section id="tab-devices" class="tab-view">
+        <div class="kpi-row-4">
+          <div class="kpi-mini"><span id="devKpiTotal" class="v">0</span><span class="l">الإجمالي</span></div>
+          <div class="kpi-mini ok"><span id="devKpiOnline" class="v">0</span><span class="l">متصل</span></div>
+          <div class="kpi-mini red"><span id="devKpiBlocked" class="v">0</span><span class="l">مقفول</span></div>
+          <div class="kpi-mini blue"><span id="devKpiOpen" class="v">0</span><span class="l">مفتوح</span></div>
+        </div>
+
+        <div class="subtabs-bar">
+          <button type="button" class="subtab-btn active" data-dev-sub="list">💻 الأجهزة</button>
+          <button type="button" class="subtab-btn" data-dev-sub="groups">🏢 مجموعات الفروع</button>
+          <button type="button" class="subtab-btn" data-dev-sub="sites">🌐 المواقع</button>
+        </div>
+
+        <div id="devSubList">
+          <div class="filter-bar">
+            <input type="search" id="devSearchInput" class="inp inp-sm" placeholder="🔍 ابحث باسم الجهاز أو الفرع أو الـ IP..." />
+            <select id="devGroupFilter" class="inp inp-sm" style="max-width:135px;">
+              <option value="">كل الفروع</option>
+            </select>
+          </div>
+          <div id="devicesCardsList" class="cards-stack"></div>
+        </div>
+
+        <div id="devSubGroups" style="display:none;">
+          <div id="groupsCardsList" class="cards-stack"></div>
+        </div>
+
+        <div id="devSubSites" style="display:none;">
+          <div class="card">
+            <div class="card-head-row">
+              <strong>إضافة موقع للقائمة المسموحة</strong>
+              <button type="button" id="syncPolicyBtn" class="mini-btn">⚡ مزامنة الآن</button>
+            </div>
+            <div class="inline-form" style="margin-top:8px;">
+              <input type="text" id="newAllowedSiteInp" class="inp inp-sm" dir="ltr" placeholder="example.com" />
+              <button type="button" id="addAllowedSiteBtn" class="btn btn-primary btn-sm">➕ إضافة</button>
+            </div>
+            <div id="allowedSitesChips" class="chips-wrap" style="margin-top:10px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. قسم التنبيهات والأرشيف والواتساب -->
+      <section id="tab-alerts" class="tab-view">
+        <div class="subtabs-bar">
+          <button type="button" class="subtab-btn active" data-alr-sub="dlp">🚨 التنبيهات</button>
+          <button type="button" class="subtab-btn" data-alr-sub="archive">📁 الأرشيف</button>
+          <button type="button" class="subtab-btn" data-alr-sub="whatsapp">💬 واتساب</button>
+        </div>
+
+        <div id="alrSubDlp">
+          <div class="between-row" style="margin-bottom:8px;">
+            <select id="alertAckSelect" class="inp inp-sm" style="max-width:170px;">
+              <option value="0">غير المقروءة فقط</option>
+              <option value="">كل التنبيهات</option>
+            </select>
+            <button type="button" id="ackAllAlertsBtn" class="mini-btn">✓ تأكيد قراءة الكل</button>
+          </div>
+          <div id="alertsCardsList" class="cards-stack"></div>
+        </div>
+
+        <div id="alrSubArchive" style="display:none;">
+          <div class="filter-bar">
+            <input type="search" id="archiveSearchInp" class="inp inp-sm" placeholder="🔍 ابحث باسم الملف أو الجهاز..." />
+            <select id="archiveChannelSel" class="inp inp-sm" style="max-width:130px;">
+              <option value="">الكل</option>
+              <option value="whatsapp_web">واتساب ويب</option>
+              <option value="web_upload">رفع متصفح</option>
+            </select>
+          </div>
+          <div id="archiveCardsList" class="cards-stack"></div>
+        </div>
+
+        <div id="alrSubWhatsapp" style="display:none;">
+          <div id="waStatusCard" class="card"></div>
+        </div>
+      </section>
+
+      <!-- 4. قسم البصمة والحضور -->
+      <section id="tab-biometrics" class="tab-view">
+        <div class="kpi-row-4">
+          <div class="kpi-mini"><span id="bioTotDev" class="v">0</span><span class="l">الماكينات</span></div>
+          <div class="kpi-mini ok"><span id="bioOnDev" class="v">0</span><span class="l">متصل</span></div>
+          <div class="kpi-mini red"><span id="bioOffDev" class="v">0</span><span class="l">مفصول</span></div>
+          <div class="kpi-mini gold"><span id="bioTodayCnt" class="v">0</span><span class="l">بصمات اليوم</span></div>
+        </div>
+
+        <div class="subtabs-bar">
+          <button type="button" class="subtab-btn active" data-bio-sub="logs">📋 سجل الحركات</button>
+          <button type="button" class="subtab-btn" data-bio-sub="machines">🕒 الماكينات</button>
+          <button type="button" id="bioPullAllBtn" class="mini-btn" style="margin-right:auto;">🔄 سحب الآن</button>
+        </div>
+
+        <div id="bioSubLogs">
+          <div class="filter-bar">
+            <input type="search" id="bioSearchInp" class="inp inp-sm" placeholder="🔍 ابحث باسم الموظف أو الكود أو الفرع..." />
+            <select id="bioDeviceSel" class="inp inp-sm" style="max-width:135px;">
+              <option value="">كل الماكينات</option>
+            </select>
+          </div>
+          <div id="bioLogsList" class="cards-stack"></div>
+        </div>
+
+        <div id="bioSubMachines" style="display:none;">
+          <div id="bioMachinesList" class="cards-stack"></div>
+        </div>
+      </section>
+
+      <!-- 5. نظرة عامة سريعة -->
+      <section id="tab-home" class="tab-view">
+        <div id="homeHeroCard" class="card hero-card"></div>
+        <div class="kpi-grid-2" id="homeSummaryGrid"></div>
+        <div class="card" style="margin-top:10px;">
+          <div class="card-head-row">
+            <strong>⚡ إجراءات سريعة</strong>
+          </div>
+          <div class="quick-grid">
+            <button type="button" class="quick-btn" data-jump-tab="cameras">🎥 فتح الكاميرات</button>
+            <button type="button" class="quick-btn" data-jump-tab="devices">🔒 قفل / فتح النت</button>
+            <button type="button" class="quick-btn" data-jump-tab="alerts">🚨 مراجعة التنبيهات</button>
+            <button type="button" class="quick-btn" data-jump-tab="biometrics">👆 حركات البصمة</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- شريط التنقل السفلي للهاتف -->
+    <nav class="bottom-nav">
+      <button type="button" class="nav-tab active" data-tab="cameras">
+        <span class="ico">🎥</span>
+        <span class="lbl">الكاميرات</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="devices">
+        <span class="ico">💻</span>
+        <span class="lbl">الأجهزة</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="alerts">
+        <span class="ico">🚨</span>
+        <span class="lbl">التنبيهات</span>
+        <span id="navUnreadBadge" class="nav-badge" style="display:none;">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="biometrics">
+        <span class="ico">👆</span>
+        <span class="lbl">البصمة</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="home">
+        <span class="ico">📊</span>
+        <span class="lbl">الرئيسية</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- مشغل المسرح الكامل للكاميرا المكبّرة (يدعم السحب والـ Pinch Zoom) -->
+  <div id="camModal" class="cam-modal" style="display:none;">
+    <div class="cam-modal-top">
+      <button type="button" id="camModalClose" class="icon-pill">✕ رجوع</button>
+      <div class="cam-modal-titles">
+        <div id="camModalTitle" class="cam-modal-title">الكاميرا</div>
+        <div id="camModalSub" class="cam-modal-sub">Main Stream HD</div>
+      </div>
+      <button type="button" id="camModalHdBtn" class="mini-btn hd-active">HD</button>
+    </div>
+
+    <div id="camTheaterStage" class="cam-stage">
+      <video id="camModalVideo" muted playsinline autoplay></video>
+      <img id="camModalImg" alt="cam" style="display:none;" />
+      <div id="camModalStatus" class="cam-modal-status">⚡ جاري فتح البث عالي الدقة...</div>
+    </div>
+
+    <div class="cam-modal-bottom">
+      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm">‹ السابقة</button>
+      <button type="button" id="camResetZoomBtn" class="mini-btn">🔍 1x</button>
+      <button type="button" id="camPtzToggleBtn" class="mini-btn">🕹️ PTZ</button>
+      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm">التالية ›</button>
+    </div>
+
+    <div id="camPtzBar" class="ptz-bar" style="display:none;">
+      <button type="button" data-ptz="Up" class="mini-btn">▲</button>
+      <button type="button" data-ptz="Down" class="mini-btn">▼</button>
+      <button type="button" data-ptz="Left" class="mini-btn">◀</button>
+      <button type="button" data-ptz="Right" class="mini-btn">▶</button>
+      <button type="button" data-ptz="ZoomTele" class="mini-btn">＋ تقريب</button>
+      <button type="button" data-ptz="ZoomWide" class="mini-btn">－ تبعيد</button>
+    </div>
+  </div>
+
+  <!-- نافذة عرض الصور (لقطة شاشة جهاز أو صورة تنبيه) -->
+  <div id="mediaViewerModal" class="sheet-backdrop" style="display:none;">
+    <div class="sheet-card">
+      <div class="between-row" style="margin-bottom:10px;">
+        <strong id="mediaViewerTitle">معاينة الصورة</strong>
+        <button type="button" id="closeMediaViewerBtn" class="mini-btn">✕ إغلاق</button>
+      </div>
+      <div id="mediaViewerBody" style="text-align:center;min-height:180px;display:flex;align-items:center;justify-content:center;"></div>
+    </div>
+  </div>
+
+  <!-- نافذة إعدادات السيرفر والحساب -->
+  <div id="serverModal" class="sheet-backdrop" style="display:none;">
+    <div class="sheet-card">
+      <div class="between-row" style="margin-bottom:12px;">
+        <strong>⚙️ إعدادات الاتصال والحساب</strong>
+        <button type="button" id="closeServerModalBtn" class="mini-btn">✕</button>
+      </div>
+
+      <label class="field-lbl">وضع الاتصال بالسيرفر</label>
+      <select id="serverModeSelect" class="inp inp-sm">
+        <option value="auto">تلقائي ذكي (LAN سريع داخل الشركة / سحابي بالخارج)</option>
+        <option value="cloud">سحابي مشفّر دائماً (Tailscale HTTPS)</option>
+        <option value="lan">شبكة داخلية / VPN مباشرة (192.168.20.164:8790)</option>
+        <option value="custom">عنوان سيرفر مخصص</option>
+      </select>
+
+      <div id="customServerWrap" style="display:none;margin-top:8px;">
+        <label class="field-lbl">عنوان السيرفر المخصص</label>
+        <input type="url" id="customServerInp" class="inp inp-sm" dir="ltr" placeholder="https://desktop-04jeumk.tail0632e0.ts.net" />
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button type="button" id="saveServerCfgBtn" class="btn btn-gold" style="flex:1;">حفظ وإعادة الاتصال</button>
+        <button type="button" id="logoutBtn" class="btn btn-danger" style="display:none;">خروج</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBox" class="toast-box"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+name: Build Signed Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate Release Signing Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore keystore.jks \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -alias elkhawaga \
+            -storepass elkhawaga2026 \
+            -keypass elkhawaga2026 \
+            -dname "CN=IT ELKHAWAGA, OU=IT, O=ELKHAWAGA, L=Cairo, S=Cairo, C=EG"
+
+      - name: Build Signed Release APK
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk IT-ELKHAWGA-Mobile.apk
+          ls -lh IT-ELKHAWGA-Mobile.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IT-ELKHAWGA-Mobile-APK
+          path: IT-ELKHAWGA-Mobile.apk
+
+      - name: Publish Latest Release APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: "IT ELKHAWAGA Mobile v1.0.0 (Android APK)"
+          body: "نسخة الأندرويد المستقلة الشاملة (الكاميرات الحية + الأجهزة والإنترنت + التنبيهات والأرشيف + البصمة)"
+          files: IT-ELKHAWGA-Mobile.apk
+          make_latest: true
