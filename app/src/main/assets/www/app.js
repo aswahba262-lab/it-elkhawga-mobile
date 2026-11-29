@@ -65,8 +65,10 @@
       try { ctrl.abort(); } catch (_) {}
     }, timeoutMs);
     try {
+      // Probe with Content-Type: application/json so Chromium Private Network Access (CORS preflight) is verified too!
       const r = await fetch(baseUrl.replace(/\/+$/, '') + '/healthz', {
         method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
         signal: ctrl.signal,
       });
       clearTimeout(tm);
@@ -149,15 +151,32 @@
     }
   }
 
-  // --- RPC Helper ---
+  // --- RPC Helper (with automatic LAN <-> Cloud HTTPS failover!) ---
   async function rpc(cmd, args) {
     const headers = { 'Content-Type': 'application/json' };
     if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
-    const resp = await fetch(activeBaseUrl + '/api/rpc', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ cmd, args: args || {} }),
-    });
+    const bodyStr = JSON.stringify({ cmd, args: args || {} });
+
+    let resp;
+    try {
+      resp = await fetch(activeBaseUrl + '/api/rpc', {
+        method: 'POST',
+        headers,
+        body: bodyStr,
+      });
+    } catch (netErr) {
+      // Automatic seamless failover: if LAN is blocked by Wi-Fi isolation / PNA, switch immediately to Cloud HTTPS (or vice versa)
+      const fallbackUrl = activeBaseUrl === DEFAULT_CLOUD_URL ? DEFAULT_LAN_URL : DEFAULT_CLOUD_URL;
+      const fallbackType = fallbackUrl === DEFAULT_CLOUD_URL ? 'cloud' : 'lan';
+      resp = await fetch(fallbackUrl + '/api/rpc', {
+        method: 'POST',
+        headers,
+        body: bodyStr,
+      });
+      activeBaseUrl = fallbackUrl;
+      activeConnType = fallbackType;
+      updateConnUi(true);
+    }
     const data = await resp.json().catch(() => ({}));
     if (resp.status === 401) {
       handleForceLogout('انتهت الجلسة، يرجى تسجيل الدخول مجدداً');

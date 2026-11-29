@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.3.0",
-  "otaBuild": 1300,
+  "otaVersion": "1.3.1",
+  "otaBuild": 1301,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "تفعيل التحديث الهوائي التلقائي المباشر (OTA) بدون إعادة تثبيت ملف APK",
+  "notes": "تحسين الاتصال التلقائي بالسيرفر عبر الشبكة الداخلية والسحابية بدون انقطاع",
   "files": [
     "index.html",
     "app.css",
