@@ -3,6 +3,8 @@
 
   const DEFAULT_LAN_URL = 'http://192.168.20.164:8790';
   const DEFAULT_CLOUD_URL = 'https://desktop-04jeumk.tail0632e0.ts.net';
+  const LIVE_TUNNEL_JSON_URL = 'https://raw.githubusercontent.com/aswahba262-lab/it-elkhawga-mobile/main/tunnel/live-endpoint.json';
+  let cachedCloudflareUrl = localStorage.getItem('itk_mob_cf_url') || '';
   const TAB_SID = 'mob_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
 
   const $ = (id) => document.getElementById(id);
@@ -60,15 +62,14 @@
 
   // --- Server Resolution ---
   async function probeHealth(baseUrl, timeoutMs) {
+    if (!baseUrl) return false;
     const ctrl = new AbortController();
     const tm = setTimeout(() => {
       try { ctrl.abort(); } catch (_) {}
     }, timeoutMs);
     try {
-      // Probe with Content-Type: application/json so Chromium Private Network Access (CORS preflight) is verified too!
       const r = await fetch(baseUrl.replace(/\/+$/, '') + '/healthz', {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
         signal: ctrl.signal,
       });
       clearTimeout(tm);
@@ -79,6 +80,29 @@
     }
   }
 
+  async function fetchLiveCloudflareUrl() {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 3800);
+    try {
+      const r = await fetch(LIVE_TUNNEL_JSON_URL + '?t=' + Date.now(), {
+        method: 'GET',
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      clearTimeout(tm);
+      if (!r.ok) return cachedCloudflareUrl;
+      const j = await r.json();
+      if (j && j.cloudUrl && String(j.cloudUrl).startsWith('https://')) {
+        cachedCloudflareUrl = String(j.cloudUrl).trim().replace(/\/+$/, '');
+        localStorage.setItem('itk_mob_cf_url', cachedCloudflareUrl);
+        return cachedCloudflareUrl;
+      }
+    } catch (_) {
+      clearTimeout(tm);
+    }
+    return cachedCloudflareUrl;
+  }
+
   async function resolveBestServer() {
     const badge = $('loginConnBadge');
     if (badge) {
@@ -87,38 +111,54 @@
     }
 
     if (serverMode === 'custom' && customServerUrl.trim()) {
-      activeBaseUrl = customServerUrl.trim().replace(/\/+$/, '');
-      activeConnType = 'custom';
-      const ok = await probeHealth(activeBaseUrl, 3500);
-      updateConnUi(ok);
-      return ok;
+      const cand = customServerUrl.trim().replace(/\/+$/, '');
+      if (await probeHealth(cand, 3200)) {
+        activeBaseUrl = cand;
+        activeConnType = 'custom';
+        updateConnUi(true);
+        return true;
+      }
+      // Auto-heal if custom URL is unreachable (e.g. outside LAN / rotated IP)
     }
 
     if (serverMode === 'lan') {
-      activeBaseUrl = DEFAULT_LAN_URL;
-      activeConnType = 'lan';
-      const ok = await probeHealth(activeBaseUrl, 2200);
-      updateConnUi(ok);
-      return ok;
+      if (await probeHealth(DEFAULT_LAN_URL, 1800)) {
+        activeBaseUrl = DEFAULT_LAN_URL;
+        activeConnType = 'lan';
+        updateConnUi(true);
+        return true;
+      }
+      // Auto-heal to Cloud if currently outside company LAN
     }
 
-    if (serverMode === 'cloud') {
-      activeBaseUrl = DEFAULT_CLOUD_URL;
+    if (serverMode !== 'cloud') {
+      const lanOk = await probeHealth(DEFAULT_LAN_URL, 1000);
+      if (lanOk) {
+        activeBaseUrl = DEFAULT_LAN_URL;
+        activeConnType = 'lan';
+        updateConnUi(true);
+        return true;
+      }
+    }
+
+    // Primary Cloud Path: Cloudflare Cairo Edge HTTPS Tunnel (100% unblocked on all Egypt Wi-Fi & 4G ISPs!)
+    if (cachedCloudflareUrl && (await probeHealth(cachedCloudflareUrl, 2500))) {
+      activeBaseUrl = cachedCloudflareUrl;
       activeConnType = 'cloud';
-      const ok = await probeHealth(activeBaseUrl, 4500);
-      updateConnUi(ok);
-      return ok;
+      updateConnUi(true);
+      fetchLiveCloudflareUrl().catch(() => {});
+      return true;
     }
 
-    // Auto mode: race LAN (1.1s) first, then Cloud HTTPS
-    const lanOk = await probeHealth(DEFAULT_LAN_URL, 1100);
-    if (lanOk) {
-      activeBaseUrl = DEFAULT_LAN_URL;
-      activeConnType = 'lan';
+    const freshCfUrl = await fetchLiveCloudflareUrl();
+    if (freshCfUrl && (await probeHealth(freshCfUrl, 4500))) {
+      activeBaseUrl = freshCfUrl;
+      activeConnType = 'cloud';
       updateConnUi(true);
       return true;
     }
 
+    // Secondary Cloud Backup: Tailscale Funnel HTTPS
     activeBaseUrl = DEFAULT_CLOUD_URL;
     activeConnType = 'cloud';
     const cloudOk = await probeHealth(DEFAULT_CLOUD_URL, 5000);
@@ -165,17 +205,25 @@
         body: bodyStr,
       });
     } catch (netErr) {
-      // Automatic seamless failover: if LAN is blocked by Wi-Fi isolation / PNA, switch immediately to Cloud HTTPS (or vice versa)
-      const fallbackUrl = activeBaseUrl === DEFAULT_CLOUD_URL ? DEFAULT_LAN_URL : DEFAULT_CLOUD_URL;
-      const fallbackType = fallbackUrl === DEFAULT_CLOUD_URL ? 'cloud' : 'lan';
-      resp = await fetch(fallbackUrl + '/api/rpc', {
-        method: 'POST',
-        headers,
-        body: bodyStr,
-      });
-      activeBaseUrl = fallbackUrl;
-      activeConnType = fallbackType;
-      updateConnUi(true);
+      // Automatic seamless failover across LAN -> Live Cloudflare HTTPS -> Tailscale HTTPS
+      const freshCf = await fetchLiveCloudflareUrl().catch(() => cachedCloudflareUrl);
+      const candidates = [freshCf, DEFAULT_LAN_URL, DEFAULT_CLOUD_URL].filter((u) => u && u !== activeBaseUrl);
+      let connected = false;
+      for (const fallbackUrl of candidates) {
+        try {
+          resp = await fetch(fallbackUrl + '/api/rpc', {
+            method: 'POST',
+            headers,
+            body: bodyStr,
+          });
+          activeBaseUrl = fallbackUrl;
+          activeConnType = fallbackUrl === DEFAULT_LAN_URL ? 'lan' : 'cloud';
+          updateConnUi(true);
+          connected = true;
+          break;
+        } catch (_) {}
+      }
+      if (!connected) throw netErr;
     }
     const data = await resp.json().catch(() => ({}));
     if (resp.status === 401) {

@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.3.1",
-  "otaBuild": 1301,
+  "otaVersion": "1.3.2",
+  "otaBuild": 1302,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "تحسين الاتصال التلقائي بالسيرفر عبر الشبكة الداخلية والسحابية بدون انقطاع",
+  "notes": "تفعيل نفق Cloudflare السريع غير المحجوب في جميع شبكات مصر (WE / 4G) تلقائياً",
   "files": [
     "index.html",
     "app.css",

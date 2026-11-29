@@ -6,3 +6,6 @@ keystore.jks
 release/
 *.iml
 .idea/
+
+tunnel/cloudflared.exe
+tunnel/*.log
