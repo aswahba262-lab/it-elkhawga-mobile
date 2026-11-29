@@ -815,7 +815,7 @@
         };
 
         const maybePlay = () => {
-          if (started || cancelled || vid.readyState < 2 || !(vid.videoWidth > 0)) return;
+          if (started || cancelled || modalFallbackActive || vid.readyState < 2 || !(vid.videoWidth > 0)) return;
           let span = 0;
           try {
             if (vid.buffered && vid.buffered.length > 0) {
@@ -830,6 +830,7 @@
           if (span >= 0.22 || vid.readyState >= 3 || Date.now() - t0 > 1250) {
             started = true;
             vid.style.display = 'block';
+            if ($('camModalImg')) $('camModalImg').style.display = 'none';
             statusEl.style.display = 'none';
             $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · ${codec} · ${vid.videoWidth}×${vid.videoHeight}`;
             vid.play().catch(() => {});
