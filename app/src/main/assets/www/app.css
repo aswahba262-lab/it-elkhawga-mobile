@@ -804,18 +804,26 @@ body.wall-fullscreen .cam-toolbar {
 }
 body.wall-fullscreen .main-scroll {
   padding: 0 !important;
-  height: 100vh !important;
-  max-height: 100vh !important;
+  margin: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  background: #000 !important;
 }
 body.wall-fullscreen #tab-cameras {
-  height: 100vh;
+  width: 100vw;
+  height: 100dvh;
+  padding: 0 !important;
+  margin: 0 !important;
   display: flex !important;
   flex-direction: column;
 }
 body.wall-fullscreen #camGrid {
   flex: 1;
-  height: 100vh;
-  gap: 2px;
+  width: 100vw;
+  height: 100dvh;
+  gap: 1px;
+  background: #000;
 }
 body.wall-fullscreen .cam-tile {
   aspect-ratio: auto !important;

@@ -839,7 +839,8 @@
         const warmOff = warmCnt > 0 ? Math.max(0, Math.min(Math.max(0, ab.duration - expDur), (warmCnt * 1024) / sr)) : 0;
         const playDur = Math.max(0.01, Math.min(expDur, ab.duration - warmOff));
         const nowC = mobAudioCtx.currentTime;
-        if (mobAudioNextTime < nowC + 0.04 || mobAudioNextTime > nowC + 1.5) mobAudioNextTime = nowC + 0.28;
+        if (mobAudioNextTime < nowC + 0.06) mobAudioNextTime = nowC + 0.44;
+        else if (mobAudioNextTime > nowC + 2.2) mobAudioNextTime = nowC + 0.48;
         const src = mobAudioCtx.createBufferSource();
         src.buffer = ab;
         src.connect(mobAudioGain);
@@ -857,7 +858,8 @@
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     for (let i = 0; i < cnt; i++) chD[i] = dv.getInt16(i * 2, true) / 32768;
     const nowC = mobAudioCtx.currentTime;
-    if (mobAudioNextTime < nowC + 0.04 || mobAudioNextTime > nowC + 1.5) mobAudioNextTime = nowC + 0.26;
+    if (mobAudioNextTime < nowC + 0.06) mobAudioNextTime = nowC + 0.42;
+    else if (mobAudioNextTime > nowC + 2.2) mobAudioNextTime = nowC + 0.46;
     const src = mobAudioCtx.createBufferSource();
     src.buffer = ab;
     src.connect(mobAudioGain);
@@ -955,18 +957,21 @@
         }
       } catch (_) {}
       if (myEpoch === mobAudioEpoch && mobAudioTarget) {
-        setTimeout(poll, 240);
+        setTimeout(poll, 560);
       }
     };
     poll();
   }
 
-  // --- Fullscreen Helpers (Grid Wall & Enlarged Camera) ---
+  // --- Fullscreen Helpers (True 100% Edge-to-Edge Android Immersive Fullscreen) ---
   async function enterNativeFs(el, wantLandscape) {
     try {
+      if (window.AndroidUpdater && typeof window.AndroidUpdater.setImmersiveMode === 'function') {
+        window.AndroidUpdater.setImmersiveMode(true, Boolean(wantLandscape));
+      }
       const target = el || document.documentElement;
       if (!document.fullscreenElement && target.requestFullscreen) {
-        await target.requestFullscreen();
+        target.requestFullscreen().catch(() => {});
       }
       if (wantLandscape && screen.orientation && screen.orientation.lock) {
         screen.orientation.lock('landscape').catch(() => {});
@@ -975,6 +980,11 @@
   }
 
   function exitNativeFs() {
+    try {
+      if (window.AndroidUpdater && typeof window.AndroidUpdater.setImmersiveMode === 'function') {
+        window.AndroidUpdater.setImmersiveMode(false, false);
+      }
+    } catch (_) {}
     try {
       if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
     } catch (_) {}

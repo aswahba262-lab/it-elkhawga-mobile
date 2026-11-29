@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.net.Uri;
@@ -12,6 +13,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
@@ -55,8 +58,9 @@ public class MainActivity extends Activity {
 
     private final AtomicBoolean otaBusy = new AtomicBoolean(false);
     private long lastAutoCheckMs = 0L;
-    private int bundledOtaBuild = 1300;
-    private String bundledOtaVersion = "1.3.0";
+    private int bundledOtaBuild = 1500;
+    private String bundledOtaVersion = "1.5.0";
+    private boolean immersiveActive = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -460,7 +464,75 @@ public class MainActivity extends Activity {
         });
     }
 
+    @SuppressWarnings("deprecation")
+    private void applyAndroidImmersiveMode(final boolean enable, final boolean landscape) {
+        immersiveActive = enable;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (enable && landscape) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                    } else if (!enable) {
+                        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                    }
+                    Window window = getWindow();
+                    if (window == null) return;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        WindowManager.LayoutParams lp = window.getAttributes();
+                        lp.layoutInDisplayCutoutMode = enable
+                                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                        window.setAttributes(lp);
+                    }
+                    if (enable) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                        window.setStatusBarColor(Color.BLACK);
+                        window.setNavigationBarColor(Color.BLACK);
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                        window.setStatusBarColor(Color.parseColor("#071326"));
+                        window.setNavigationBarColor(Color.parseColor("#071326"));
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        window.setDecorFitsSystemWindows(!enable);
+                        WindowInsetsController ic = window.getInsetsController();
+                        if (ic != null) {
+                            if (enable) {
+                                ic.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                                ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                            } else {
+                                ic.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                            }
+                        }
+                    }
+                    View decor = window.getDecorView();
+                    if (decor != null) {
+                        if (enable) {
+                            decor.setSystemUiVisibility(
+                                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            );
+                        } else {
+                            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
     public class OtaJsBridge {
+        @JavascriptInterface
+        public void setImmersiveMode(final boolean enable, final boolean landscape) {
+            applyAndroidImmersiveMode(enable, landscape);
+        }
+
         @JavascriptInterface
         public void checkNow() {
             checkForOtaUpdates(true);

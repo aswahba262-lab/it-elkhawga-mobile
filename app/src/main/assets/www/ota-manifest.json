@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.4.0",
-  "otaBuild": 1400,
-  "minNativeVersionCode": 5,
+  "otaVersion": "1.5.0",
+  "otaBuild": 1500,
+  "minNativeVersionCode": 6,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "إضافة زر تشغيل وتكبير صوت المايك المباشر + وضع ملء الشاشة الكامل للشبكة والكاميرا المكبّرة",
+  "notes": "إخفاء الشريط العلوي للهاتف بالكامل في وضع ملء الشاشة + تسريع البث ومنع تقطيع الصوت",
   "files": [
     "index.html",
     "app.css",
