@@ -14,7 +14,7 @@
       <div class="login-brand">
         <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.2.1</div>
+          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.3 OTA</div>
           <h1 class="brand-title">منظومة الإدارة المركزية</h1>
         </div>
       </div>
@@ -51,7 +51,7 @@
       <div class="topbar-right">
         <img src="logo.png" alt="Logo" class="topbar-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="topbar-title">IT ELKHAWAGA <span style="font-size:11px;opacity:0.75;font-weight:600;">v1.2.1</span></div>
+          <div class="topbar-title">IT ELKHAWAGA <span id="topVerBadge" style="font-size:11px;opacity:0.8;font-weight:600;color:#fbbf24;">v1.3 OTA</span></div>
           <div id="activeConnLabel" class="topbar-sub">متصل بالسيرفر</div>
         </div>
       </div>
@@ -304,11 +304,24 @@
         <input type="url" id="customServerInp" class="inp inp-sm" dir="ltr" placeholder="https://desktop-04jeumk.tail0632e0.ts.net" />
       </div>
 
+      <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.3.0 (#1300)</div>
+        </div>
+        <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
+      </div>
+
       <div style="display:flex;gap:8px;margin-top:14px;">
         <button type="button" id="saveServerCfgBtn" class="btn btn-gold" style="flex:1;">حفظ وإعادة الاتصال</button>
         <button type="button" id="logoutBtn" class="btn btn-danger" style="display:none;">خروج</button>
       </div>
     </div>
+  </div>
+
+  <div id="otaUpdateBanner" style="display:none;position:fixed;bottom:76px;left:12px;right:12px;z-index:9999;background:linear-gradient(135deg,#0f172a,#1e293b);border:1px solid #fbbf24;border-radius:12px;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,0.75);align-items:center;justify-content:space-between;gap:10px;">
+    <div id="otaBannerText" style="font-size:12.5px;font-weight:700;color:#f8fafc;flex:1;">✨ تم تجهيز تحديث جديد للتطبيق</div>
+    <button type="button" id="otaBannerActionBtn" class="btn btn-gold" style="padding:6px 14px;font-size:12px;white-space:nowrap;">تفعيل الآن</button>
   </div>
 
   <div id="toastBox" class="toast-box"></div>

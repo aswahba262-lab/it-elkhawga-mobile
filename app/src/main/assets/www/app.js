@@ -1982,8 +1982,99 @@
     }
   };
 
+  // Native Android OTA Auto-Updater Bridge
+  function refreshOtaVersionUi() {
+    try {
+      if (window.AndroidUpdater && typeof window.AndroidUpdater.getActiveVersion === 'function') {
+        const vStr = window.AndroidUpdater.getActiveVersion();
+        if ($('otaVerInfoLbl')) $('otaVerInfoLbl').textContent = 'الإصدار النشط: v' + vStr;
+      }
+    } catch (_) {}
+  }
+
+  if ($('checkOtaNowBtn')) {
+    $('checkOtaNowBtn').addEventListener('click', () => {
+      if (window.AndroidUpdater && typeof window.AndroidUpdater.checkNow === 'function') {
+        $('checkOtaNowBtn').disabled = true;
+        $('checkOtaNowBtn').textContent = '⏳ جاري الفحص...';
+        toast('⏳ جاري فحص التحديثات التلقائية...');
+        window.AndroidUpdater.checkNow();
+        setTimeout(() => {
+          if ($('checkOtaNowBtn')) {
+            $('checkOtaNowBtn').disabled = false;
+            $('checkOtaNowBtn').textContent = '🔄 فحص الآن';
+          }
+        }, 4500);
+      } else {
+        window.location.reload();
+      }
+    });
+  }
+
+  window.__onOtaStatus = function (state, version, notes, apkUrl) {
+    if ($('checkOtaNowBtn')) {
+      $('checkOtaNowBtn').disabled = false;
+      $('checkOtaNowBtn').textContent = '🔄 فحص الآن';
+    }
+    refreshOtaVersionUi();
+    const banner = $('otaUpdateBanner');
+    const bTxt = $('otaBannerText');
+    const bBtn = $('otaBannerActionBtn');
+
+    if (state === 'downloading') {
+      toast('⬇️ جاري تنزيل تحديث جديد للتطبيق (v' + version + ') في الخلفية...');
+      return;
+    }
+    if (state === 'up_to_date') {
+      toast('✅ التطبيق محدّث بالفعل لآخر إصدار (v' + version + ')');
+      return;
+    }
+    if (state === 'offline') {
+      toast('⚠️ تعذر الوصول لخادم التحديثات حالياً — تحقق من الإنترنت');
+      return;
+    }
+    if (state === 'apk_required' && apkUrl) {
+      if (banner && bTxt && bBtn) {
+        bTxt.textContent = '📲 يتوفر تحديث رئيسي للتطبيق (v' + version + ')' + (notes ? ' — ' + notes : '');
+        bBtn.textContent = 'تنزيل التحديث';
+        bBtn.onclick = () => {
+          if (window.AndroidUpdater && window.AndroidUpdater.openExternalUrl) {
+            window.AndroidUpdater.openExternalUrl(apkUrl);
+          }
+        };
+        banner.style.display = 'flex';
+      }
+      return;
+    }
+    if (state === 'applied') {
+      if (!camModalState) {
+        toast('✨ تم تنزيل التحديث (v' + version + ') تلقائياً — جاري التفعيل...');
+        setTimeout(() => {
+          if (window.AndroidUpdater && window.AndroidUpdater.reloadClean) {
+            window.AndroidUpdater.reloadClean();
+          } else {
+            window.location.reload();
+          }
+        }, 900);
+      } else if (banner && bTxt && bBtn) {
+        bTxt.textContent = '✨ تم تجهيز التحديث (v' + version + ') بنجاح' + (notes ? ' · ' + notes : '');
+        bBtn.textContent = 'تفعيل الآن';
+        bBtn.onclick = () => {
+          banner.style.display = 'none';
+          if (window.AndroidUpdater && window.AndroidUpdater.reloadClean) {
+            window.AndroidUpdater.reloadClean();
+          } else {
+            window.location.reload();
+          }
+        };
+        banner.style.display = 'flex';
+      }
+    }
+  };
+
   // Boot
   (async function init() {
+    refreshOtaVersionUi();
     const savedU = localStorage.getItem('itk_mob_saved_u');
     if (savedU && $('loginUser')) $('loginUser').value = savedU;
     const ok = await resolveBestServer();
