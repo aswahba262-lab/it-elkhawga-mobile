@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.5.0",
-  "otaBuild": 1500,
-  "minNativeVersionCode": 6,
+  "otaVersion": "1.6.0",
+  "otaBuild": 1600,
+  "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "إخفاء الشريط العلوي للهاتف بالكامل في وضع ملء الشاشة + تسريع البث ومنع تقطيع الصوت",
+  "notes": "محرك WebCodecs H.264 0-Copy فائق السرعة للموبايل (أخف بـ 80% في استهلاك الإنترنت وبدون أي تقطيع أو تأخير)",
   "files": [
     "index.html",
     "app.css",

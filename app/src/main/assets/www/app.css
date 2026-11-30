@@ -416,7 +416,8 @@ input, select, textarea {
 .cam-grid.cols-1 .cam-tile { aspect-ratio: 16 / 9; }
 
 .cam-tile video,
-.cam-tile img {
+.cam-tile img,
+.cam-tile canvas {
   position: absolute;
   inset: 0;
   width: 100%;

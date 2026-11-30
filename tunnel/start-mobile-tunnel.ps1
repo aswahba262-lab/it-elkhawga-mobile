@@ -70,6 +70,8 @@ $payload = [ordered]@{
 Set-Content -LiteralPath $endpointFile -Value $payload -Encoding UTF8
 
 Set-Location $repoDir
+$env:GIT_TERMINAL_PROMPT = "0"
+$env:GCM_INTERACTIVE = "never"
 git add "tunnel/live-endpoint.json"
 git commit -m "tunnel: auto-publish live Cloudflare endpoint" 2>$null
 git push origin main 2>$null

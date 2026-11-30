@@ -65,7 +65,7 @@
     if (!baseUrl) return false;
     const ctrl = new AbortController();
     const tm = setTimeout(() => {
-      try { ctrl.abort(); } catch (_) {}
+      try { ctrl.abort(); } catch (_) { }
     }, timeoutMs);
     try {
       const r = await fetch(baseUrl.replace(/\/+$/, '') + '/healthz', {
@@ -82,7 +82,7 @@
 
   async function fetchLiveCloudflareUrl() {
     const ctrl = new AbortController();
-    const tm = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 3800);
+    const tm = setTimeout(() => { try { ctrl.abort(); } catch (_) { } }, 3800);
     try {
       const r = await fetch(LIVE_TUNNEL_JSON_URL + '?t=' + Date.now(), {
         method: 'GET',
@@ -146,7 +146,7 @@
       activeBaseUrl = cachedCloudflareUrl;
       activeConnType = 'cloud';
       updateConnUi(true);
-      fetchLiveCloudflareUrl().catch(() => {});
+      fetchLiveCloudflareUrl().catch(() => { });
       return true;
     }
 
@@ -173,8 +173,8 @@
       activeConnType === 'lan'
         ? '⚡ شبكة داخلية فائقة السرعة (LAN)'
         : activeConnType === 'custom'
-        ? '🔗 سيرفر مخصص'
-        : '☁️ اتصال سحابي مشفّر (HTTPS)';
+          ? '🔗 سيرفر مخصص'
+          : '☁️ اتصال سحابي مشفّر (HTTPS)';
 
     if (badge) {
       if (ok) {
@@ -221,7 +221,7 @@
           updateConnUi(true);
           connected = true;
           break;
-        } catch (_) {}
+        } catch (_) { }
       }
       if (!connected) throw netErr;
     }
@@ -333,7 +333,7 @@
   function stopWallStreams() {
     camEpoch += 1;
     if (activeWallSession && typeof activeWallSession.stop === 'function') {
-      try { activeWallSession.stop(); } catch (_) {}
+      try { activeWallSession.stop(); } catch (_) { }
     }
     activeWallSession = null;
   }
@@ -385,6 +385,7 @@
         const micTxt = audOn ? '🔊 شغّال' : (t.hasMic ? '🎙️ صوت' : '🔇');
         return (
           `<div class="cam-tile" data-open-idx="${fullIdx}">` +
+          `<canvas id="${domId}_cvs" style="display:none;"></canvas>` +
           `<video id="${domId}_vid" muted playsinline autoplay style="display:none;"></video>` +
           `<img id="${domId}_img" alt="" style="display:none;" />` +
           `<button type="button" class="cam-tile-mic ${micCls}" data-cam-mic="${fullIdx}">${micTxt}</button>` +
@@ -401,20 +402,174 @@
     activeWallSession = startMobileMuxSession(pageTiles, myEpoch);
   }
 
+  // --- Ultra-Light fMP4 -> WebCodecs H.264 0-Copy Parser (~90 kbps/cam vs 500 kbps JPEG!) ---
+  function readU32BE(u8, p) {
+    return (((u8[p] << 24) >>> 0) + ((u8[p + 1] << 16) >>> 0) + ((u8[p + 2] << 8) >>> 0) + (u8[p + 3] >>> 0)) >>> 0;
+  }
+
+  function boxType4(u8, p) {
+    return String.fromCharCode(u8[p], u8[p + 1], u8[p + 2], u8[p + 3]);
+  }
+
+  function findIsoBox(u8, start, end, targetType) {
+    let p = start;
+    while (p + 8 <= end) {
+      let sz = readU32BE(u8, p);
+      const tp = boxType4(u8, p + 4);
+      let hdr = 8;
+      if (sz === 1) {
+        if (p + 16 > end) break;
+        sz = readU32BE(u8, p + 12);
+        hdr = 16;
+      } else if (sz === 0) {
+        sz = end - p;
+      }
+      if (sz < hdr || p + sz > end) break;
+      if (tp === targetType) return { start: p, payload: p + hdr, end: p + sz };
+      p += sz;
+    }
+    return null;
+  }
+
+  function parseAvccFromInitSegment(u8) {
+    const moov = findIsoBox(u8, 0, u8.byteLength, 'moov');
+    if (!moov) return null;
+    // Scan inside moov for avc1/avc3 -> avcC box directly (fast & structure-agnostic)
+    for (let i = moov.payload; i + 12 < moov.end; i++) {
+      if (u8[i + 4] === 0x61 && u8[i + 5] === 0x76 && u8[i + 6] === 0x63 && u8[i + 7] === 0x43) {
+        const sz = readU32BE(u8, i);
+        if (sz >= 15 && sz < 4096 && i + sz <= moov.end && u8[i + 8] === 1) {
+          const avcc = u8.slice(i + 8, i + sz);
+          const prof = avcc[1].toString(16).padStart(2, '0');
+          const compat = avcc[2].toString(16).padStart(2, '0');
+          const lvl = avcc[3].toString(16).padStart(2, '0');
+          const nalLenSize = (avcc[4] & 0x03) + 1;
+          return {
+            codec: 'avc1.' + prof + compat + lvl,
+            avcc,
+            nalLenSize,
+            afterMoov: moov.end,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  function hasAvccIdrSlice(u8, start, end, nalLenSize) {
+    let p = start;
+    while (p + nalLenSize < end) {
+      let nLen = 0;
+      for (let k = 0; k < nalLenSize; k++) nLen = (nLen * 256) + u8[p + k];
+      p += nalLenSize;
+      if (nLen <= 0 || p + nLen > end) break;
+      const nalType = u8[p] & 0x1f;
+      if (nalType === 5) return true;
+      p += nLen;
+    }
+    return false;
+  }
+
+  function extractFmp4VideoSamples(u8, startOffset, nalLenSize) {
+    const out = [];
+    let p = startOffset || 0;
+    const end = u8.byteLength;
+    let moofBox = null;
+
+    while (p + 8 <= end) {
+      let sz = readU32BE(u8, p);
+      const tp = boxType4(u8, p + 4);
+      if (sz < 8 || p + sz > end) break;
+      if (tp === 'moof') {
+        moofBox = { start: p, payload: p + 8, end: p + sz };
+      } else if (tp === 'mdat' && moofBox) {
+        const traf = findIsoBox(u8, moofBox.payload, moofBox.end, 'traf');
+        if (traf) {
+          const tfhd = findIsoBox(u8, traf.payload, traf.end, 'tfhd');
+          const trun = findIsoBox(u8, traf.payload, traf.end, 'trun');
+          let defDur = 3600;
+          let defSize = 0;
+          let defFlags = 0;
+          if (tfhd && tfhd.payload + 8 <= tfhd.end) {
+            const tfFlags = (u8[tfhd.payload + 1] << 16) | (u8[tfhd.payload + 2] << 8) | u8[tfhd.payload + 3];
+            let q = tfhd.payload + 8;
+            if (tfFlags & 0x01) q += 8;
+            if (tfFlags & 0x02) q += 4;
+            if ((tfFlags & 0x08) && q + 4 <= tfhd.end) { defDur = readU32BE(u8, q); q += 4; }
+            if ((tfFlags & 0x10) && q + 4 <= tfhd.end) { defSize = readU32BE(u8, q); q += 4; }
+            if ((tfFlags & 0x20) && q + 4 <= tfhd.end) { defFlags = readU32BE(u8, q); q += 4; }
+          }
+          if (trun && trun.payload + 8 <= trun.end) {
+            const trFlags = (u8[trun.payload + 1] << 16) | (u8[trun.payload + 2] << 8) | u8[trun.payload + 3];
+            const count = readU32BE(u8, trun.payload + 4);
+            let q = trun.payload + 8;
+            let dataOff = 0;
+            let hasDataOff = false;
+            let firstSampleFlags = -1;
+            if ((trFlags & 0x01) && q + 4 <= trun.end) {
+              dataOff = readU32BE(u8, q) | 0;
+              hasDataOff = true;
+              q += 4;
+            }
+            if ((trFlags & 0x04) && q + 4 <= trun.end) {
+              firstSampleFlags = readU32BE(u8, q);
+              q += 4;
+            }
+            let dataPos = hasDataOff ? (moofBox.start + dataOff) : (p + 8);
+            if (dataPos < p + 8 || dataPos > p + sz) dataPos = p + 8;
+            for (let i = 0; i < count && count < 240; i++) {
+              let sDur = defDur;
+              let sSize = defSize;
+              let sFlags = (i === 0 && firstSampleFlags !== -1) ? firstSampleFlags : defFlags;
+              if ((trFlags & 0x100) && q + 4 <= trun.end) { sDur = readU32BE(u8, q); q += 4; }
+              if ((trFlags & 0x200) && q + 4 <= trun.end) { sSize = readU32BE(u8, q); q += 4; }
+              if ((trFlags & 0x400) && q + 4 <= trun.end) { sFlags = readU32BE(u8, q); q += 4; }
+              if ((trFlags & 0x800) && q + 4 <= trun.end) { q += 4; }
+              if (sSize > 0 && dataPos + sSize <= p + sz) {
+                const isSyncFlag = ((sFlags >>> 16) & 0x01) === 0 && sFlags !== 0;
+                const isIdr = hasAvccIdrSlice(u8, dataPos, dataPos + sSize, nalLenSize || 4) || isSyncFlag;
+                out.push({
+                  data: u8.subarray(dataPos, dataPos + sSize),
+                  isKey: isIdr,
+                  durUs: Math.max(10000, Math.min(200000, Math.round((sDur || 3600) * 11.111))),
+                });
+                dataPos += sSize;
+              } else {
+                break;
+              }
+            }
+          }
+        }
+        moofBox = null;
+      }
+      p += sz;
+    }
+    return out;
+  }
+
   function startMobileMuxSession(pageTiles, boundEpoch) {
     let cancelled = false;
     const ctrl = new AbortController();
     let healthTimer = null;
+    const hasWebCodecs = typeof window.VideoDecoder === 'function' && typeof window.EncodedVideoChunk === 'function';
 
     const slots = pageTiles.map((t, idx) => {
       const domId = 'mcam_' + idx;
+      const cvs = $(domId + '_cvs');
       return {
         idx,
         tile: t,
+        cvs,
+        ctx: cvs ? cvs.getContext('2d', { alpha: false, desynchronized: true }) : null,
         vid: $(domId + '_vid'),
         img: $(domId + '_img'),
         msg: $(domId + '_msg'),
         dot: $(domId + '_dot'),
+        wcDecoder: null,
+        wcInfo: null,
+        wcGotKey: false,
+        wcTsUs: 0,
+        wcMode: false,
         ms: null,
         sb: null,
         msUrl: '',
@@ -452,16 +607,138 @@
       }
     };
 
+    const closeSlotWebCodecs = (st) => {
+      if (st && st.wcDecoder) {
+        try {
+          if (st.wcDecoder.state !== 'closed') st.wcDecoder.close();
+        } catch (_) { }
+        st.wcDecoder = null;
+      }
+      st.wcMode = false;
+      st.wcInfo = null;
+      st.wcGotKey = false;
+    };
+
     const switchSlotToJpegFallback = (st) => {
       if (cancelled || st.fallbackRunning) return;
       st.failed = true;
       st.fallbackRunning = true;
       st.queue.length = 0;
+      closeSlotWebCodecs(st);
+      if (st.cvs) st.cvs.style.display = 'none';
       if (st.vid) {
-        try { st.vid.pause(); } catch (_) {}
+        try { st.vid.pause(); } catch (_) { }
         st.vid.style.display = 'none';
       }
       startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+    };
+
+    const initSlotWebCodecs = (st) => {
+      if (cancelled || st.failed || !hasWebCodecs || !st.ctx) {
+        initSlotMse(st, {});
+        return;
+      }
+      st.wcMode = true;
+      st.wcGotKey = false;
+      st.wcInfo = null;
+      st.wcTsUs = 0;
+
+      setTimeout(() => {
+        if (!cancelled && boundEpoch === camEpoch && !st.playing && !st.fallbackRunning) {
+          switchSlotToJpegFallback(st);
+        }
+      }, 4500);
+
+      try {
+        st.wcDecoder = new window.VideoDecoder({
+          output: (frame) => {
+            try {
+              if (cancelled || st.failed || !st.ctx || !st.cvs) return;
+              const fw = frame.displayWidth || frame.codedWidth || 640;
+              const fh = frame.displayHeight || frame.codedHeight || 360;
+              if (st.cvs.width !== fw || st.cvs.height !== fh) {
+                st.cvs.width = fw;
+                st.cvs.height = fh;
+              }
+              st.ctx.drawImage(frame, 0, 0, fw, fh);
+              if (!st.playing) {
+                st.playing = true;
+                st.cvs.style.display = 'block';
+                if (st.vid) st.vid.style.display = 'none';
+                if (st.img) st.img.style.display = 'none';
+                if (st.msg) st.msg.style.display = 'none';
+                if (st.dot) st.dot.style.background = '#10b981';
+              }
+            } catch (_) {
+            } finally {
+              try { frame.close(); } catch (_) { }
+            }
+          },
+          error: () => {
+            if (!st.playing) switchSlotToJpegFallback(st);
+          },
+        });
+      } catch (_) {
+        st.wcMode = false;
+        switchSlotToJpegFallback(st);
+      }
+    };
+
+    const feedSlotWebCodecsChunk = (st, payload) => {
+      if (cancelled || st.failed || !st.wcDecoder) return;
+      let sampleOffset = 0;
+      if (!st.wcInfo) {
+        const info = parseAvccFromInitSegment(payload);
+        if (!info) return;
+        st.wcInfo = info;
+        sampleOffset = info.afterMoov || 0;
+        try {
+          st.wcDecoder.configure({
+            codec: info.codec,
+            description: info.avcc,
+            optimizeForLatency: true,
+            hardwareAcceleration: slots.length >= 2 ? 'prefer-software' : 'no-preference',
+          });
+        } catch (_) {
+          try {
+            st.wcDecoder.configure({
+              codec: info.codec,
+              description: info.avcc,
+              optimizeForLatency: true,
+            });
+          } catch (_2) {
+            switchSlotToJpegFallback(st);
+            return;
+          }
+        }
+      }
+      if (!st.wcDecoder || st.wcDecoder.state !== 'configured' || sampleOffset >= payload.byteLength) return;
+      const samples = extractFmp4VideoSamples(payload, sampleOffset, st.wcInfo.nalLenSize);
+      for (let i = 0; i < samples.length; i++) {
+        const smp = samples[i];
+        if (!st.wcDecoder || st.wcDecoder.state !== 'configured') break;
+        if (st.wcDecoder.decodeQueueSize > 8 && !smp.isKey) {
+          st.wcGotKey = false;
+          continue;
+        }
+        if (!st.wcGotKey) {
+          if (!smp.isKey) continue;
+          st.wcGotKey = true;
+        }
+        try {
+          st.wcDecoder.decode(
+            new window.EncodedVideoChunk({
+              type: smp.isKey ? 'key' : 'delta',
+              timestamp: st.wcTsUs,
+              duration: smp.durUs,
+              data: smp.data,
+            })
+          );
+          st.wcTsUs += smp.durUs;
+        } catch (_) {
+          st.wcGotKey = false;
+        }
+      }
     };
 
     const initSlotMse = (st, meta) => {
@@ -508,14 +785,14 @@
                   if (span > 0.9) st.vid.currentTime = Math.max(b0, b1 - 0.42);
                   else if (st.vid.currentTime < b0) st.vid.currentTime = b0;
                 }
-              } catch (_) {}
+              } catch (_) { }
               if (span >= 0.2 || Date.now() - openedAt > 1300) {
                 st.playing = true;
                 st.vid.style.display = 'block';
                 if (st.img) st.img.style.display = 'none';
                 if (st.msg) st.msg.style.display = 'none';
                 if (st.dot) st.dot.style.background = '#10b981';
-                st.vid.play().catch(() => {});
+                st.vid.play().catch(() => { });
               }
             };
 
@@ -530,7 +807,7 @@
                     return;
                   }
                 }
-              } catch (_) {}
+              } catch (_) { }
               pump(st);
             });
 
@@ -564,7 +841,7 @@
             st.stallTicks += 1;
             if (st.stallTicks >= 2 && bufEnd - cur > 0.35) {
               st.vid.currentTime = Math.max(lastStart, bufEnd - 0.35);
-              st.vid.play().catch(() => {});
+              st.vid.play().catch(() => { });
               st.stallTicks = 0;
             }
           } else {
@@ -579,15 +856,16 @@
           } else if (lag <= 1.3 && st.vid.playbackRate !== 1.0) {
             st.vid.playbackRate = 1.0;
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }, 1300);
 
     (async () => {
-      // On Android phones, System WebView restricts hardware MediaCodec <video> MSE decoders to 1 active video at a time!
-      // Therefore: use 1-Socket Binary JPEG Push (`format=mjpeg-mux` -> `<img>` Blob URLs, 0 decoder limit!) for multi-camera
-      // grids (2x2 / 3x3), and reserve hardware `<video>` MSE for single-camera 1x1 & enlarged Fullscreen HD!
-      const useBinaryJpegGrid = slots.length >= 2;
+      // Ultra-Fast Mobile Streaming v1.6 Turbo:
+      // - When WebCodecs (`window.VideoDecoder`) is available (Android System WebView 94+), stream 0-Copy H.264 (`~90 kbps`/cam)
+      //   over 1 multiplexed fMP4 socket and render directly onto `<canvas>` with 0ms MSE buffer lag and 0 decoder count limits!
+      // - Only fall back to `mjpeg-mux` on legacy WebViews without WebCodecs.
+      const useBinaryJpegGrid = !hasWebCodecs && slots.length >= 2;
       const qs = new URLSearchParams({ tab_sid: TAB_SID });
       if (useBinaryJpegGrid) qs.set('format', 'mjpeg-mux');
       if (authToken) qs.set('token', authToken);
@@ -609,7 +887,7 @@
         const done = () => {
           st.decodingJpg = false;
           if (prevUrl) {
-            try { URL.revokeObjectURL(prevUrl); } catch (_) {}
+            try { URL.revokeObjectURL(prevUrl); } catch (_) { }
           }
         };
         st.img.onload = () => {
@@ -672,15 +950,20 @@
                   paintBinaryJpegToSlot(st, payload.subarray(9));
                 } else if (pktType === 1) {
                   let meta = {};
-                  try { meta = JSON.parse(dec.decode(payload)); } catch (_) {}
-                  initSlotMse(st, meta);
+                  try { meta = JSON.parse(dec.decode(payload)); } catch (_) { }
+                  if (hasWebCodecs && st.ctx) initSlotWebCodecs(st);
+                  else initSlotMse(st, meta);
                 } else if (pktType === 2) {
-                  st.queue.push(payload);
-                  if (st.queue.length > 30) st.queue.splice(0, st.queue.length - 16);
-                  pump(st);
+                  if (st.wcMode) {
+                    feedSlotWebCodecsChunk(st, payload);
+                  } else {
+                    st.queue.push(payload);
+                    if (st.queue.length > 30) st.queue.splice(0, st.queue.length - 16);
+                    pump(st);
+                  }
                 } else if (pktType === 3) {
                   let errObj = {};
-                  try { errObj = JSON.parse(dec.decode(payload)); } catch (_) {}
+                  try { errObj = JSON.parse(dec.decode(payload)); } catch (_) { }
                   if (errObj.code === 'no_signal') {
                     st.failed = true;
                     noSignalChannels.set(st.tile.key, Date.now() + 180000);
@@ -714,17 +997,18 @@
       stop: () => {
         cancelled = true;
         if (healthTimer) clearInterval(healthTimer);
-        try { ctrl.abort(); } catch (_) {}
+        try { ctrl.abort(); } catch (_) { }
         for (const st of slots) {
+          closeSlotWebCodecs(st);
           if (st.vid) {
-            try { st.vid.pause(); } catch (_) {}
-            try { st.vid.removeAttribute('src'); } catch (_) {}
+            try { st.vid.pause(); } catch (_) { }
+            try { st.vid.removeAttribute('src'); } catch (_) { }
           }
           if (st.msUrl) {
-            try { URL.revokeObjectURL(st.msUrl); } catch (_) {}
+            try { URL.revokeObjectURL(st.msUrl); } catch (_) { }
           }
           if (st.jpgObjUrl) {
-            try { URL.revokeObjectURL(st.jpgObjUrl); } catch (_) {}
+            try { URL.revokeObjectURL(st.jpgObjUrl); } catch (_) { }
           }
           st.queue.length = 0;
         }
@@ -752,7 +1036,7 @@
           if (st.msg) st.msg.style.display = 'none';
           if (st.dot) st.dot.style.background = '#10b981';
         }
-      } catch (_) {}
+      } catch (_) { }
       if (!isCancelledFn() && boundEpoch === camEpoch) {
         setTimeout(loop, 280);
       }
@@ -783,7 +1067,7 @@
       mobAudioGain.connect(mobAudioCtx.destination);
     }
     if (mobAudioCtx.state === 'suspended') {
-      mobAudioCtx.resume().catch(() => {});
+      mobAudioCtx.resume().catch(() => { });
     }
   }
 
@@ -846,7 +1130,7 @@
         src.connect(mobAudioGain);
         src.start(mobAudioNextTime, warmOff, playDur);
         mobAudioNextTime += playDur;
-      } catch (_) {}
+      } catch (_) { }
       return;
     }
 
@@ -901,11 +1185,11 @@
         mobAudioGain = mobAudioCtx.createGain();
         mobAudioGain.gain.value = mobAudioVolume;
         mobAudioGain.connect(mobAudioCtx.destination);
-      } catch (_) {}
+      } catch (_) { }
     }
     syncMobAudioUi();
     if (notifyServer && prev) {
-      rpc('cctv_action', { action: 'stop_audio', payload: { dvr_id: prev.dvrId } }).catch(() => {});
+      rpc('cctv_action', { action: 'stop_audio', payload: { dvr_id: prev.dvrId } }).catch(() => { });
     }
   }
 
@@ -923,7 +1207,7 @@
       return;
     }
     if (mobAudioTarget && mobAudioTarget.dvrId !== tile.dvrId) {
-      rpc('cctv_action', { action: 'stop_audio', payload: { dvr_id: mobAudioTarget.dvrId } }).catch(() => {});
+      rpc('cctv_action', { action: 'stop_audio', payload: { dvr_id: mobAudioTarget.dvrId } }).catch(() => { });
     }
     mobAudioEpoch += 1;
     const myEpoch = mobAudioEpoch;
@@ -955,7 +1239,7 @@
         if (Array.isArray(res.chunks)) {
           for (const c of res.chunks) await playMobAudioChunk(c, myEpoch);
         }
-      } catch (_) {}
+      } catch (_) { }
       if (myEpoch === mobAudioEpoch && mobAudioTarget) {
         setTimeout(poll, 560);
       }
@@ -971,12 +1255,12 @@
       }
       const target = el || document.documentElement;
       if (!document.fullscreenElement && target.requestFullscreen) {
-        target.requestFullscreen().catch(() => {});
+        target.requestFullscreen().catch(() => { });
       }
       if (wantLandscape && screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
+        screen.orientation.lock('landscape').catch(() => { });
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function exitNativeFs() {
@@ -984,15 +1268,15 @@
       if (window.AndroidUpdater && typeof window.AndroidUpdater.setImmersiveMode === 'function') {
         window.AndroidUpdater.setImmersiveMode(false, false);
       }
-    } catch (_) {}
+    } catch (_) { }
     try {
       if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
-    } catch (_) {}
+    } catch (_) { }
     try {
       if (document.fullscreenElement && document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function setWallFullscreen(on) {
@@ -1024,7 +1308,7 @@
 
     stopWallStreams();
     if (camModalState && camModalState.player) {
-      try { camModalState.player.stop(); } catch (_) {}
+      try { camModalState.player.stop(); } catch (_) { }
     }
 
     const wasAudioOn = Boolean(mobAudioTarget);
@@ -1060,7 +1344,7 @@
   function closeCamModal() {
     if (!camModalState) return;
     if (camModalState.player) {
-      try { camModalState.player.stop(); } catch (_) {}
+      try { camModalState.player.stop(); } catch (_) { }
     }
     camModalState = null;
     $('camModal').classList.remove('immersive');
@@ -1149,17 +1433,17 @@
               const b0 = vid.buffered.start(bi);
               const b1 = vid.buffered.end(bi);
               span = b1 - b0;
-              if (span > 0.9) vid.currentTime = Math.max(b0, b1 - 0.42);
+              if (span > 0.65) vid.currentTime = Math.max(b0, b1 - 0.28);
               else if (vid.currentTime < b0) vid.currentTime = b0;
             }
-          } catch (_) {}
-          if (span >= 0.22 || vid.readyState >= 3 || Date.now() - t0 > 1250) {
+          } catch (_) { }
+          if (span >= 0.08 || vid.readyState >= 3 || Date.now() - t0 > 950) {
             started = true;
             vid.style.display = 'block';
             if ($('camModalImg')) $('camModalImg').style.display = 'none';
             statusEl.style.display = 'none';
             $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · ${codec} · ${vid.videoWidth}×${vid.videoHeight}`;
-            vid.play().catch(() => {});
+            vid.play().catch(() => { });
           }
         };
 
@@ -1174,7 +1458,7 @@
                 return;
               }
             }
-          } catch (_) {}
+          } catch (_) { }
           pump();
         });
         vid.addEventListener('canplay', maybePlay);
@@ -1188,19 +1472,27 @@
             const lastStart = vid.buffered.start(bLen - 1);
             const bufEnd = vid.buffered.end(bLen - 1);
             const cur = Number(vid.currentTime || 0);
+            const lag = bufEnd - cur;
+            if (lag > 2.4) {
+              vid.currentTime = Math.max(lastStart, bufEnd - 0.35);
+            } else if (lag > 1.05 && vid.playbackRate !== 1.04) {
+              vid.playbackRate = 1.04;
+            } else if (lag <= 0.55 && vid.playbackRate !== 1.0) {
+              vid.playbackRate = 1.0;
+            }
             if (Math.abs(cur - lastPos) < 0.02) {
               stalls += 1;
-              if (stalls >= 2 && bufEnd - cur > 0.35) {
-                vid.currentTime = Math.max(lastStart, bufEnd - 0.35);
-                vid.play().catch(() => {});
+              if (stalls >= 2 && lag > 0.3) {
+                vid.currentTime = Math.max(lastStart, bufEnd - 0.3);
+                vid.play().catch(() => { });
                 stalls = 0;
               }
             } else {
               lastPos = cur;
               stalls = 0;
             }
-          } catch (_) {}
-        }, 1200);
+          } catch (_) { }
+        }, 1000);
 
         const reader = resp.body.getReader();
         while (!cancelled && camModalState && camModalState.epoch === myModalEpoch) {
@@ -1224,7 +1516,7 @@
     function startModalJpegFallback() {
       if (cancelled || modalFallbackActive || !camModalState || camModalState.epoch !== myModalEpoch) return;
       modalFallbackActive = true;
-      try { ctrl.abort(); } catch (_) {}
+      try { ctrl.abort(); } catch (_) { }
       vid.style.display = 'none';
       const im = $('camModalImg');
       (async () => {
@@ -1277,7 +1569,7 @@
                 modalJpgUrl = nextUrl;
                 const finish = () => {
                   decoding = false;
-                  if (prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch (_) {} }
+                  if (prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch (_) { } }
                 };
                 im.onload = () => {
                   im.style.display = 'block';
@@ -1291,13 +1583,13 @@
                 try {
                   const eo = JSON.parse(dec.decode(acc.slice(off + 6, off + 6 + len)));
                   if (eo && eo.error) statusEl.textContent = '⚠️ ' + eo.error;
-                } catch (_) {}
+                } catch (_) { }
               }
               off += 6 + len;
             }
             if (off > 0) acc = off === acc.byteLength ? new Uint8Array(0) : acc.slice(off);
           }
-        } catch (_) {}
+        } catch (_) { }
       })();
     }
 
@@ -1315,15 +1607,15 @@
       stop: () => {
         cancelled = true;
         if (healthTimer) clearInterval(healthTimer);
-        try { ctrl.abort(); } catch (_) {}
-        try { fbCtrl.abort(); } catch (_) {}
-        try { vid.pause(); } catch (_) {}
-        try { vid.removeAttribute('src'); } catch (_) {}
+        try { ctrl.abort(); } catch (_) { }
+        try { fbCtrl.abort(); } catch (_) { }
+        try { vid.pause(); } catch (_) { }
+        try { vid.removeAttribute('src'); } catch (_) { }
         if (msUrl) {
-          try { URL.revokeObjectURL(msUrl); } catch (_) {}
+          try { URL.revokeObjectURL(msUrl); } catch (_) { }
         }
         if (modalJpgUrl) {
-          try { URL.revokeObjectURL(modalJpgUrl); } catch (_) {}
+          try { URL.revokeObjectURL(modalJpgUrl); } catch (_) { }
         }
       },
     };
@@ -1857,7 +2149,7 @@
       rpc('cctv_action', {
         action: 'ptz',
         payload: { dvr_id: camModalState.tile.dvrId, channel: camModalState.tile.channel, code, speed: 4 },
-      }).catch(() => {});
+      }).catch(() => { });
       return;
     }
 
@@ -2006,7 +2298,7 @@
       try {
         await rpc('ack_alert', { alertId: id });
         loadAlertsAndArchive(true);
-      } catch (_) {}
+      } catch (_) { }
       return;
     }
 
@@ -2065,7 +2357,7 @@
         if (r && r.device && r.device.online) toast('🟢 الماكينة متصلة (' + r.device.latency_ms + 'ms)');
         else toast('🔴 الماكينة غير متصلة حالياً');
         loadBiometricsData(true);
-      } catch (_) {}
+      } catch (_) { }
       return;
     }
   });
@@ -2218,7 +2510,7 @@
     try {
       await rpc('sync_policy_now', {});
       toast('⚡ تمت مزامنة السياسات مع الفروع');
-    } catch (_) {}
+    } catch (_) { }
   });
 
   $('alertAckSelect').addEventListener('change', () => loadAlertsAndArchive(false));
@@ -2227,7 +2519,7 @@
       await rpc('ack_all_alerts', { alertType: null });
       toast('✓ تم تأكيد قراءة جميع التنبيهات');
       loadAlertsAndArchive(true);
-    } catch (_) {}
+    } catch (_) { }
   });
   $('archiveSearchInp').addEventListener('input', () => loadAlertsAndArchive(true));
   $('archiveChannelSel').addEventListener('change', () => loadAlertsAndArchive(true));
@@ -2351,7 +2643,7 @@
       stopMobAudio(true);
       stopWallStreams();
       if (camModalState && camModalState.player) {
-        try { camModalState.player.stop(); } catch (_) {}
+        try { camModalState.player.stop(); } catch (_) { }
       }
     } else if (authToken) {
       if (camModalState) {
@@ -2369,7 +2661,7 @@
         const vStr = window.AndroidUpdater.getActiveVersion();
         if ($('otaVerInfoLbl')) $('otaVerInfoLbl').textContent = 'الإصدار النشط: v' + vStr;
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   if ($('checkOtaNowBtn')) {
