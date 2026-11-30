@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.6.1",
-  "otaBuild": 1601,
+  "otaVersion": "1.7.0",
+  "otaBuild": 1700,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "محرك WebCodecs H.264 0-Copy فائق السرعة للموبايل (أخف بـ 80% في استهلاك الإنترنت وبدون أي تقطيع أو تأخير)",
+  "notes": "وضع DMSS الفوري (فتح الكاميرا والتنقل في 0.1 ثانية بدون شاشة سوداء + إلغاء خنق خط الرفع)",
   "files": [
     "index.html",
     "app.css",

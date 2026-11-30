@@ -647,7 +647,7 @@
         if (!cancelled && boundEpoch === camEpoch && !st.playing && !st.fallbackRunning) {
           switchSlotToJpegFallback(st);
         }
-      }, 4500);
+      }, 9500);
 
       try {
         st.wcDecoder = new window.VideoDecoder({
@@ -756,12 +756,12 @@
         if (!st.playing) switchSlotToJpegFallback(st);
       }, { once: true });
 
-      // 3.8s watchdog: if Android WebView MediaCodec hasn't decoded a frame, auto-switch seamlessly to JPEG stream!
+      // 9.5s watchdog: give remote VDSL branch routers (3.5-5s handshake) full time before switching to fallback
       setTimeout(() => {
         if (!cancelled && boundEpoch === camEpoch && !st.playing && !st.fallbackRunning) {
           switchSlotToJpegFallback(st);
         }
-      }, 3800);
+      }, 9500);
 
       ms.addEventListener(
         'sourceopen',
@@ -1300,11 +1300,53 @@
     if ($('camResetZoomBtn')) $('camResetZoomBtn').textContent = '🔍 ' + zoomScale.toFixed(1) + 'x';
   }
 
+  function captureWarmPreviewDataUrl(tile) {
+    try {
+      // 1. If switching SD <-> HD on the same camera inside modal, capture current modal video frame
+      const mv = $('camModalVideo');
+      if (camModalState && camModalState.tile && camModalState.tile.key === tile.key && mv && mv.style.display !== 'none' && mv.videoWidth > 0) {
+        const c = document.createElement('canvas');
+        c.width = mv.videoWidth;
+        c.height = mv.videoHeight;
+        c.getContext('2d').drawImage(mv, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', 0.82);
+      }
+      // 2. Capture live frame from grid tile canvas/video/img before stopping wall streams (0ms instant open!)
+      const allTiles = getAllCameraTiles();
+      const perPage = camCols * camCols;
+      const pageStart = camPage * perPage;
+      for (let i = 0; i < perPage; i++) {
+        const pt = allTiles[pageStart + i];
+        if (pt && pt.key === tile.key) {
+          const cvs = $('mcam_' + i + '_cvs');
+          if (cvs && cvs.style.display !== 'none' && cvs.width > 0) {
+            return cvs.toDataURL('image/jpeg', 0.82);
+          }
+          const gv = $('mcam_' + i + '_vid');
+          if (gv && gv.style.display !== 'none' && gv.videoWidth > 0) {
+            const c = document.createElement('canvas');
+            c.width = gv.videoWidth;
+            c.height = gv.videoHeight;
+            c.getContext('2d').drawImage(gv, 0, 0, c.width, c.height);
+            return c.toDataURL('image/jpeg', 0.82);
+          }
+          const gi = $('mcam_' + i + '_img');
+          if (gi && gi.style.display !== 'none' && gi.src) {
+            return gi.src;
+          }
+        }
+      }
+    } catch (_) { }
+    return '';
+  }
+
   function openCamModal(allTiles, index, forceHd) {
     if (!allTiles || !allTiles.length) return;
     const safeIdx = ((index % allTiles.length) + allTiles.length) % allTiles.length;
     const tile = allTiles[safeIdx];
-    const wantHd = forceHd !== undefined ? Boolean(forceHd) : true;
+    // DMSS Mobile Fluent Mode: open Warm Sub-Stream SD in 0.1s by default (zero black screen!), and switch to HD on tap!
+    const wantHd = forceHd !== undefined ? Boolean(forceHd) : false;
+    const previewUrl = captureWarmPreviewDataUrl(tile);
 
     stopWallStreams();
     if (camModalState && camModalState.player) {
@@ -1326,15 +1368,24 @@
     applyTheaterTransform();
 
     $('camModalTitle').textContent = tile.dvrName + ' — ' + tile.label;
-    $('camModalSub').textContent = wantHd ? '✨ Main Stream HD · اسحب للتنقل · المس لملء الشاشة' : '⚡ Sub Stream SD · اسحب للتنقل';
+    $('camModalSub').textContent = wantHd
+      ? '⏳ جاري الترقية إلى الدقة العالية HD...'
+      : '⚡ بث فوري سلس (Fluent SD) · اضغط HD لأعلى دقة';
     const hdBtn = $('camModalHdBtn');
-    hdBtn.textContent = wantHd ? 'HD' : 'SD';
+    hdBtn.textContent = wantHd ? '✨ HD' : '⚡ HD';
     hdBtn.classList.toggle('hd-active', wantHd);
 
     $('camModalVideo').style.display = 'none';
-    $('camModalImg').style.display = 'none';
-    $('camModalStatus').style.display = 'flex';
-    $('camModalStatus').textContent = '⚡ جاري فتح البث المباشر...';
+    const mImg = $('camModalImg');
+    if (previewUrl && mImg) {
+      mImg.src = previewUrl;
+      mImg.style.display = 'block';
+      $('camModalStatus').style.display = 'none';
+    } else {
+      if (mImg) mImg.style.display = 'none';
+      $('camModalStatus').style.display = 'flex';
+      $('camModalStatus').textContent = '⚡ جاري فتح البث المباشر...';
+    }
     $('camModal').style.display = 'flex';
     syncMobAudioUi();
 
@@ -1531,7 +1582,8 @@
             },
             body: JSON.stringify({
               exclusive: false,
-              items: [{ dvr_id: tile.dvrId, channel: tile.channel, hd: wantHd }],
+              // Always use Sub-Stream SD for JPEG fallback so 91KB 3MP frames never choke the office 5 Mbps upload!
+              items: [{ dvr_id: tile.dvrId, channel: tile.channel, hd: false }],
             }),
             signal: fbCtrl.signal,
           });
@@ -1601,7 +1653,7 @@
       if (!cancelled && camModalState && camModalState.epoch === myModalEpoch && vid.style.display === 'none' && !modalFallbackActive) {
         startModalJpegFallback();
       }
-    }, 4500);
+    }, 11000);
 
     return {
       stop: () => {
