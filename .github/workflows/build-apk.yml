@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'app/build.gradle'
+      - 'app/src/main/assets/**'
       - 'app/src/main/java/**'
       - 'app/src/main/AndroidManifest.xml'
       - 'app/src/main/res/**'
@@ -64,8 +65,8 @@ jobs:
       - name: Publish Latest Release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.0
-          name: "IT ELKHAWAGA Mobile v1.5.0 (True Fullscreen & Smooth AAC Audio)"
-          body: "الإصدار v1.5.0: إخفاء شريط النظام العلوي بالكامل في وضع ملء الشاشة + صوت AAC خفيف وسريع بدون تقطيع للبث"
+          tag_name: v1.9.0
+          name: "IT ELKHAWAGA Mobile v1.9.0 (Spatial OS Edition)"
+          body: "الإصدار v1.9.0: واجهة النظام الفضائي الزجاجية ELKHAWAGA Spatial OS + شاشة القفل الجديدة بلوجو شركة الخواجة + رادار الشبكة + مفاتيح iOS السريعة للأجهزة + استقرار البث الموحّد"
           files: IT-ELKHAWGA-Mobile.apk
           make_latest: true

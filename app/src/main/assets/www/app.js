@@ -24,8 +24,8 @@
   let authToken = localStorage.getItem('itk_mob_token') || sessionStorage.getItem('itk_mob_token') || '';
   let currentUser = localStorage.getItem('itk_mob_user') || 'admin';
   let currentRole = localStorage.getItem('itk_mob_role') || 'super';
-  let activeUiSkin = localStorage.getItem('itk_mob_ui_skin') || 'classic';
-  document.documentElement.setAttribute('data-ui-skin', activeUiSkin === 'executive' ? 'executive' : 'classic');
+  let activeUiSkin = localStorage.getItem('itk_mob_ui_skin') || 'executive';
+  document.documentElement.setAttribute('data-ui-skin', activeUiSkin === 'classic' ? 'classic' : 'executive');
 
   let currentTab = 'cameras';
   let appVisible = true;
@@ -1764,6 +1764,48 @@
         const usbB = d.usb_blocked ? '<span class="badge amber">🔌 USB مقفول</span>' : '';
         const rdId = String(d.rustdesk_id || '').trim();
         const rdPw = String(d.rustdesk_password || 'KH2027kh').trim();
+
+        if (document.documentElement.getAttribute('data-ui-skin') === 'executive') {
+          const ramPct = Number(d.ram_used_pct || 0);
+          const diskTot = Number(d.disk_total_gb || 0);
+          const diskFree = Number(d.disk_free_gb || 0);
+          const diskUsedPct = diskTot > 0 ? Math.round(((diskTot - diskFree) / diskTot) * 100) : 0;
+          const isOpen = d.online && !d.blocked;
+          const stCls = !d.online ? 'is-offline' : (d.blocked ? 'is-blocked' : 'is-open');
+          return (
+            `<div class="card mob-sp-devcard ${stCls}">` +
+              `<div class="mob-sp-devtop">` +
+                `<div class="mob-sp-devico">💻</div>` +
+                `<div style="flex:1;min-width:0;">` +
+                  `<div class="dev-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title)}</div>` +
+                  `<div class="dev-meta" style="margin:2px 0 0;">🏢 ${esc(grp)} · <span dir="ltr">${esc(d.ip || '—')}</span></div>` +
+                `</div>` +
+                onlineB +
+              `</div>` +
+              ((ramPct > 0 || diskTot > 0)
+                ? `<div class="mob-sp-bars">` +
+                    `<div class="mob-sp-bar-item"><span>RAM ${ramPct || 0}%</span><div class="mob-sp-track"><i style="width:${Math.min(100, ramPct)}%;background:${ramPct >= 88 ? '#ef4444' : '#34d399'}"></i></div></div>` +
+                    `<div class="mob-sp-bar-item"><span>C: ${diskTot ? (diskFree + 'G حر') : '—'}</span><div class="mob-sp-track"><i style="width:${Math.min(100, diskUsedPct)}%;background:${diskFree < 12 && diskTot ? '#ef4444' : '#EAC089'}"></i></div></div>` +
+                  `</div>`
+                : '') +
+              `<div class="mob-sp-toggles-row">` +
+                `<div class="mob-sp-swwrap">` +
+                  `<span>${d.blocked ? '🔒 النت مقفول' : '🌐 النت مفتوح'}</span>` +
+                  `<button type="button" class="mob-ios-sw ${isOpen ? 'on' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.blocked ? 'unblock' : 'block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
+                `</div>` +
+                `<div class="mob-sp-swwrap">` +
+                  `<span>${d.usb_blocked ? '🔌 USB محمي' : '🔓 USB مفتوح'}</span>` +
+                  `<button type="button" class="mob-ios-sw ${d.usb_blocked ? 'gold' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
+                `</div>` +
+              `</div>` +
+              `<div class="mob-sp-pills-row">` +
+                `<button type="button" class="mob-sp-act" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
+                `<button type="button" class="mob-sp-act" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
+                (rdId ? `<button type="button" class="mob-sp-act gold" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>` : '') +
+              `</div>` +
+            `</div>`
+          );
+        }
 
         return (
           `<div class="card">` +

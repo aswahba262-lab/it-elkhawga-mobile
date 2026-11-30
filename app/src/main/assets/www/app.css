@@ -860,43 +860,211 @@ body.wall-fullscreen .cam-tile {
 }
 
 /* ==========================================================================
-   الثيم الاختياري الرسمي للموبايل — هوية موقع الخواجة (www.elkhawaga.com)
-   Matte Onyx #101010 + Charcoal #1B1B1B + Champagne Bronze #D9A05B + Marcellus/Tajawal
-   معزول بالكامل 100%: لا يمس الثيم الأصلي عند اختيار data-ui-skin="classic"
+   ELKHAWAGA SPATIAL MOBILE OS (iOS / visionOS Edition — Architecture #1)
+   معزول بالكامل 100% تحت html[data-ui-skin="executive"] دون أي مساس بالثيم الأصلي
+   أو بمحرك بث الكاميرات المباشر H.264 WebCodecs!
    ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Marcellus&family=Tajawal:wght@500;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Marcellus&family=Tajawal:wght@500;700;800;900&display=swap');
+
+html:not([data-ui-skin="executive"]) .mob-spatial-only {
+  display: none !important;
+}
 
 html[data-ui-skin="executive"] {
-  --bg: #101010;
-  --bg-card: #1A1A1A;
-  --bg-elev: #242424;
-  --border: rgba(217, 160, 91, 0.20);
-  --gold: #D9A05B;
-  --gold-dark: #B87E3A;
-  --blue: #D9A05B;
-  --text: #FFFFFF;
-  --muted: #A9A9A9;
+  --bg: #060d0c;
+  --bg-card: rgba(20, 32, 29, 0.72);
+  --bg-elev: rgba(30, 46, 42, 0.82);
+  --border: rgba(255, 255, 255, 0.14);
+  --gold: #EAC089;
+  --gold-dark: #BC7F38;
+  --blue: #34d399;
+  --text: #F4FBF9;
+  --muted: #98B0A9;
 }
 
 html[data-ui-skin="executive"] body {
   font-family: 'Tajawal', -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
-  background: #101010;
+  background:
+    radial-gradient(60% 42% at 80% 8%, rgba(217, 160, 91, 0.22), transparent 65%),
+    radial-gradient(58% 45% at 15% 32%, rgba(16, 185, 129, 0.22), transparent 66%),
+    radial-gradient(50% 42% at 85% 88%, rgba(16, 185, 129, 0.16), transparent 65%),
+    linear-gradient(165deg, #050a09 0%, #0a1513 50%, #060c0b 100%) !important;
 }
 
 html[data-ui-skin="executive"] .login-screen {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: calc(18px + var(--safe-t)) 16px calc(18px + var(--safe-b));
   background:
-    radial-gradient(circle at top, rgba(217, 160, 91, 0.16) 0%, #101010 70%);
+    radial-gradient(65% 42% at 50% 8%, rgba(217, 160, 91, 0.24), transparent 62%),
+    radial-gradient(58% 48% at 15% 84%, rgba(16, 185, 129, 0.26), transparent 65%),
+    radial-gradient(50% 42% at 88% 78%, rgba(16, 185, 129, 0.16), transparent 64%),
+    linear-gradient(165deg, #040908 0%, #091513 50%, #050b0a 100%);
+}
+
+.mob-sp-lock-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  z-index: 0;
+}
+.mob-sp-lock-rings .r1 {
+  position: absolute;
+  width: 310px;
+  height: 310px;
+  border-radius: 50%;
+  border: 1px solid rgba(217, 160, 91, 0.20);
+}
+.mob-sp-lock-rings .r2 {
+  position: absolute;
+  width: 470px;
+  height: 470px;
+  border-radius: 50%;
+  border: 1px dashed rgba(52, 211, 153, 0.16);
+}
+
+.mob-sp-lock-hero {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+}
+.mob-sp-lock-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #f5d096;
+  background: rgba(217, 160, 91, 0.14);
+  border: 1px solid rgba(217, 160, 91, 0.34);
+  margin-bottom: 4px;
+}
+.mob-sp-lock-time {
+  font-family: 'Marcellus', Georgia, serif;
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.05em;
+  background: linear-gradient(180deg, #ffffff 15%, #f5d89a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.mob-sp-lock-date {
+  font-size: 12px;
+  font-weight: 700;
+  color: #a7f3d0;
+  margin-top: 2px;
 }
 
 html[data-ui-skin="executive"] .login-card {
-  background: #181818;
-  border-color: rgba(217, 160, 91, 0.34);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.70);
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(160deg, rgba(22, 36, 33, 0.82) 0%, rgba(10, 18, 16, 0.90) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  border-radius: 26px;
+  padding: 20px 18px 18px;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.68), 0 0 32px -10px rgba(16, 185, 129, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
+html[data-ui-skin="executive"] .login-brand {
+  flex-direction: column;
+  text-align: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+html[data-ui-skin="executive"] .login-brand .brand-logo {
+  width: 132px;
+  height: 70px;
+  border-radius: 18px;
+  padding: 6px 10px;
+  background: #ffffff;
+  border: 2px solid #D9A05B;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36), 0 0 20px rgba(16, 185, 129, 0.20);
+  object-fit: contain;
+}
+
+html[data-ui-skin="executive"] .chk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  margin: 12px 0 14px;
+}
+
+html[data-ui-skin="executive"] .chk-row input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 38px;
+  height: 21px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  position: relative;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+html[data-ui-skin="executive"] .chk-row input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.2s ease;
+}
+html[data-ui-skin="executive"] .chk-row input[type="checkbox"]:checked {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: #6ee7b7;
+}
+html[data-ui-skin="executive"] .chk-row input[type="checkbox"]:checked::after {
+  transform: translateX(17px);
+}
+
+html[data-ui-skin="executive"] #loginSubmitBtn {
+  height: 46px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #10b981 0%, #059669 58%, #b8843e 100%);
+  border: 1px solid rgba(245, 208, 150, 0.40);
+  box-shadow: 0 12px 26px rgba(16, 185, 129, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.mob-sp-lock-foot {
+  position: relative;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(226, 238, 234, 0.72);
+  text-align: center;
+}
+
+/* شريط علوي عائم زجاجي أنيق */
 html[data-ui-skin="executive"] .topbar {
-  background: #141414;
-  border-bottom: 1px solid rgba(217, 160, 91, 0.24);
+  margin: calc(6px + var(--safe-t)) 10px 4px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  background: rgba(16, 26, 24, 0.76);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 }
 
 html[data-ui-skin="executive"] .topbar-title {
@@ -906,51 +1074,228 @@ html[data-ui-skin="executive"] .topbar-title {
 }
 
 html[data-ui-skin="executive"] #topVerBadge {
-  color: #D9A05B !important;
+  color: #34d399 !important;
   font-family: 'Tajawal', sans-serif;
 }
 
+html[data-ui-skin="executive"] .main-scroll {
+  padding-bottom: calc(92px + var(--safe-b)) !important;
+}
+
 html[data-ui-skin="executive"] .inp {
-  background: #121212;
-  border-color: rgba(217, 160, 91, 0.24);
+  background: rgba(10, 18, 16, 0.72);
+  border-color: rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
 }
 
 html[data-ui-skin="executive"] .btn-gold,
 html[data-ui-skin="executive"] .branch-pill.active,
 html[data-ui-skin="executive"] .seg-btn.active {
-  background: linear-gradient(135deg, #E3B171 0%, #D9A05B 55%, #C1843E 100%);
-  color: #101010 !important;
-  box-shadow: 0 6px 18px rgba(217, 160, 91, 0.28);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.32);
 }
 
-html[data-ui-skin="executive"] .card {
-  background: #191919;
-  border-color: rgba(217, 160, 91, 0.18);
-  border-radius: 12px;
+html[data-ui-skin="executive"] .card,
+html[data-ui-skin="executive"] .kpi-mini {
+  background: linear-gradient(155deg, rgba(28, 42, 39, 0.68), rgba(14, 22, 20, 0.80));
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-html[data-ui-skin="executive"] .hero-card {
-  background: linear-gradient(135deg, #211D17 0%, #161616 100%) !important;
-  border-color: rgba(217, 160, 91, 0.32) !important;
+html[data-ui-skin="executive"] #devicesCardsList .card:has(.badge.green) {
+  border-color: rgba(16, 185, 129, 0.56);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), 0 0 18px -4px rgba(16, 185, 129, 0.30);
 }
 
+html[data-ui-skin="executive"] #devicesCardsList .card:has(.badge.red) {
+  border-color: rgba(239, 68, 68, 0.58);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), 0 0 18px -4px rgba(239, 68, 68, 0.32);
+}
+
+/* شريط Dock زجاجي عائم في أسفل شاشة الموبايل بنمط iOS / visionOS */
 html[data-ui-skin="executive"] .bottom-nav {
-  background: #0D0D0D;
-  border-top: 1px solid rgba(217, 160, 91, 0.24);
+  position: fixed;
+  bottom: calc(10px + var(--safe-b));
+  left: 10px;
+  right: 10px;
+  padding: 6px 8px;
+  border-radius: 24px;
+  background: rgba(18, 28, 26, 0.78);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  z-index: 60;
+}
+
+html[data-ui-skin="executive"] .nav-tab {
+  border-radius: 16px;
+  padding: 6px 4px;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+html[data-ui-skin="executive"] .nav-tab .ico {
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 2px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 16px;
 }
 
 html[data-ui-skin="executive"] .nav-tab.active {
-  color: #101010;
-  background: linear-gradient(135deg, #E3B171 0%, #D9A05B 100%);
-  box-shadow: 0 4px 14px rgba(217, 160, 91, 0.28);
+  background: transparent;
+  color: #6EE7B7;
+  box-shadow: none;
+  transform: translateY(-2px);
+}
+
+html[data-ui-skin="executive"] .nav-tab.active .ico {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.42), rgba(217, 160, 91, 0.30));
+  border-color: #6EE7B7;
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.45);
+}
+
+/* بطاقة الرادار الفضائي على شاشة الموبايل الرئيسية */
+.mob-sp-radar-card {
+  margin-bottom: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgba(24, 38, 35, 0.78), rgba(11, 18, 17, 0.88));
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mob-sp-radar {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(52, 211, 153, 0.45);
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.16), transparent 70%);
+  overflow: hidden;
+}
+.mob-sp-radar::before {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  border: 1px solid rgba(217, 160, 91, 0.28);
+}
+.mob-sp-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(52, 211, 153, 0.45) 0deg, transparent 68deg);
+  animation: mobSpSpin 4.8s linear infinite;
+}
+@keyframes mobSpSpin { to { transform: rotate(360deg); } }
+
+/* كارت الجهاز الفضائي الجديد على الموبايل بمفاتيح iOS ومؤشرات الأداء */
+.mob-sp-devcard.is-open { border-color: rgba(16, 185, 129, 0.52) !important; }
+.mob-sp-devcard.is-blocked { border-color: rgba(239, 68, 68, 0.56) !important; }
+.mob-sp-devtop { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.mob-sp-devico {
+  width: 40px; height: 40px; border-radius: 13px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 18px;
+  background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.36);
+}
+.mob-sp-devcard.is-blocked .mob-sp-devico {
+  background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.40);
+}
+.mob-sp-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.mob-sp-bar-item { font-size: 10.5px; font-weight: 800; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.mob-sp-track { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.mob-sp-track i { display: block; height: 100%; border-radius: 999px; }
+.mob-sp-toggles-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 9px; }
+.mob-sp-swwrap {
+  padding: 7px 10px; border-radius: 13px; background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 11.5px; font-weight: 800; color: var(--text);
+}
+.mob-ios-sw {
+  position: relative; width: 42px; height: 23px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(239, 68, 68, 0.36);
+  padding: 0; flex-shrink: 0; cursor: pointer; transition: all 0.2s ease;
+}
+.mob-ios-sw.on { background: linear-gradient(135deg, #10b981, #34d399); border-color: #6ee7b7; }
+.mob-ios-sw.gold { background: linear-gradient(135deg, #E5B676, #BC7F38); border-color: #F5D096; }
+.mob-ios-sw::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px;
+  border-radius: 50%; background: #fff; transition: transform 0.2s ease;
+}
+.mob-ios-sw.on::after, .mob-ios-sw.gold::after { transform: translateX(19px); }
+.mob-ios-sw:disabled { opacity: 0.4; }
+.mob-sp-pills-row { display: flex; gap: 7px; }
+.mob-sp-act {
+  flex: 1; height: 34px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06); color: var(--text); font-family: inherit;
+  font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.mob-sp-act.gold { border-color: rgba(217, 160, 91, 0.45); background: rgba(217, 160, 91, 0.14); color: #F5D096; }
+
+/* توحيد شرائط التبويبات الفرعية وشبكة الكاميرات والأزرار في جميع أقسام الموبايل الفضائي */
+html[data-ui-skin="executive"] .subtabs-bar,
+html[data-ui-skin="executive"] .cam-toolbar {
+  background: rgba(18, 29, 27, 0.76);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 6px;
+}
+html[data-ui-skin="executive"] .subtab-btn {
+  border-radius: 12px;
+  font-weight: 800;
+}
+html[data-ui-skin="executive"] .subtab-btn.active {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.34);
+}
+html[data-ui-skin="executive"] .cam-tile {
+  border-radius: 16px;
+  border: 1.5px solid rgba(52, 211, 153, 0.28);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
+}
+html[data-ui-skin="executive"] .act-btn,
+html[data-ui-skin="executive"] .mini-btn,
+html[data-ui-skin="executive"] .quick-btn {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-weight: 800;
+}
+html[data-ui-skin="executive"] .act-btn.lock {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.42);
+  color: #fecaca;
+}
+html[data-ui-skin="executive"] .act-btn.unlock {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #a7f3d0;
 }
 
 html[data-ui-skin="executive"] .sheet-card {
-  background: #181818;
-  border-top-color: #D9A05B;
+  background: rgba(16, 26, 24, 0.96);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
+  border-top-color: #34d399;
 }
 
 html[data-ui-skin="executive"] .toast-box {
-  background: #1A1A1A;
-  border-color: #D9A05B;
+  background: rgba(16, 26, 24, 0.95);
+  border-color: #34d399;
 }

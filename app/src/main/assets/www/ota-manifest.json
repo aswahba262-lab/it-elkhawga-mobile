@@ -1,13 +1,14 @@
 {
-  "otaVersion": "1.8.1",
-  "otaBuild": 1801,
+  "otaVersion": "1.9.0",
+  "otaBuild": 1900,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "ثيم هوية الخواجة الرسمية الفاخرة (www.elkhawaga.com — Matte Onyx #101010 & Champagne Bronze #D9A05B) للسوبر أدمن",
+  "notes": "الإصدار v1.9.0: النظام الفضائي الجديد ELKHAWAGA Spatial OS + شاشة القفل الزجاجية + رادار الشبكة ومفاتيح iOS السريعة",
   "files": [
     "index.html",
     "app.css",
     "app.js",
+    "spatial-mobile.js",
     "ota-manifest.json"
   ]
 }
