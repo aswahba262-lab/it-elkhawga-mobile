@@ -24,6 +24,8 @@
   let authToken = localStorage.getItem('itk_mob_token') || sessionStorage.getItem('itk_mob_token') || '';
   let currentUser = localStorage.getItem('itk_mob_user') || 'admin';
   let currentRole = localStorage.getItem('itk_mob_role') || 'super';
+  let activeUiSkin = localStorage.getItem('itk_mob_ui_skin') || 'classic';
+  document.documentElement.setAttribute('data-ui-skin', activeUiSkin === 'executive' ? 'executive' : 'classic');
 
   let currentTab = 'cameras';
   let appVisible = true;
@@ -259,6 +261,7 @@
     $('appShell').style.display = 'none';
     $('loginScreen').style.display = 'flex';
     $('logoutBtn').style.display = 'none';
+    syncMobileSkinUi();
     if (msg) {
       const eb = $('loginError');
       eb.textContent = msg;
@@ -2135,11 +2138,92 @@
     if (tab === 'home') renderHomeOverview();
   }
 
+  // --- Central System Skin (Controlled by Super Admin Only, Synced Across Web & Mobile) ---
+  function isMobSuperAdmin() {
+    return Boolean(authToken) && String(currentRole || '').toLowerCase() === 'super';
+  }
+
+  function applyMobileSkin(skin) {
+    const safe = skin === 'executive' ? 'executive' : 'classic';
+    activeUiSkin = safe;
+    document.documentElement.setAttribute('data-ui-skin', safe);
+    try { localStorage.setItem('itk_mob_ui_skin', safe); } catch (_) { }
+    syncMobileSkinUi();
+  }
+
+  function syncMobileSkinUi() {
+    const isSuper = isMobSuperAdmin();
+    const topBtn = $('topSkinBtn');
+    const card = $('superSkinCard');
+    const lbl = $('superSkinStateLbl');
+    if (topBtn) {
+      topBtn.style.display = isSuper ? 'inline-flex' : 'none';
+      topBtn.textContent = activeUiSkin === 'executive' ? '✨' : '🎨';
+    }
+    if (card) {
+      card.style.display = isSuper ? 'flex' : 'none';
+    }
+    if (lbl) {
+      lbl.textContent = activeUiSkin === 'executive'
+        ? 'المظهر الحالي: الثيم الحديث التنفيذي ✨'
+        : 'المظهر الحالي: الثيم الأصلي الذهبي 🏛️';
+    }
+  }
+
+  async function pullCentralSkin() {
+    if (!activeBaseUrl) return;
+    try {
+      const r = await fetch(activeBaseUrl.replace(/\/+$/, '') + '/api/ui-skin?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d && (d.skin === 'classic' || d.skin === 'executive') && d.skin !== activeUiSkin) {
+        applyMobileSkin(d.skin);
+      }
+    } catch (_) { }
+  }
+
+  async function toggleCentralSkinBySuper() {
+    if (!isMobSuperAdmin()) return;
+    const next = activeUiSkin === 'executive' ? 'classic' : 'executive';
+    applyMobileSkin(next);
+    try {
+      const r = await fetch(activeBaseUrl.replace(/\/+$/, '') + '/api/ui-skin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: 'Bearer ' + authToken } : {}),
+        },
+        body: JSON.stringify({ skin: next }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        toast('⚠️ ' + (d.error || 'تعذر حفظ المظهر على السيرفر'));
+        return;
+      }
+      toast(
+        next === 'executive'
+          ? '✨ تم تفعيل «الثيم الحديث» للجميع (موبايل + ويب)'
+          : '🏛️ تمت العودة لـ «الثيم الأصلي» للجميع (موبايل + ويب)'
+      );
+    } catch (_) {
+      toast('🎨 تم تبديل المظهر محلياً');
+    }
+  }
+
+  if ($('topSkinBtn')) {
+    $('topSkinBtn').addEventListener('click', toggleCentralSkinBySuper);
+  }
+  if ($('toggleSuperSkinModalBtn')) {
+    $('toggleSuperSkinModalBtn').addEventListener('click', toggleCentralSkinBySuper);
+  }
+
   async function bootAppAfterLogin() {
     $('loginScreen').style.display = 'none';
     $('appShell').style.display = 'flex';
     $('logoutBtn').style.display = 'inline-flex';
     updateConnUi(true);
+    syncMobileSkinUi();
+    pullCentralSkin();
 
     // Load Cameras immediately + background prefetch other tabs
     await loadCamerasConfig(true);
@@ -2802,6 +2886,10 @@
     const savedU = localStorage.getItem('itk_mob_saved_u');
     if (savedU && $('loginUser')) $('loginUser').value = savedU;
     const ok = await resolveBestServer();
+    if (ok) pullCentralSkin();
+    setInterval(() => {
+      if (appVisible) pullCentralSkin();
+    }, 20000);
     if (ok && authToken) {
       try {
         await rpc('get_mode', {});

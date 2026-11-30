@@ -13,7 +13,7 @@
       <div class="login-brand">
         <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.7 Instant</div>
+          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.8</div>
           <h1 class="brand-title">منظومة الإدارة المركزية</h1>
         </div>
       </div>
@@ -50,11 +50,12 @@
       <div class="topbar-right">
         <img src="logo.png" alt="Logo" class="topbar-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="topbar-title">IT ELKHAWAGA <span id="topVerBadge" style="font-size:11px;opacity:0.8;font-weight:600;color:#fbbf24;">v1.7 Instant</span></div>
+          <div class="topbar-title">IT ELKHAWAGA <span id="topVerBadge" style="font-size:11px;opacity:0.8;font-weight:600;color:#fbbf24;">v1.8</span></div>
           <div id="activeConnLabel" class="topbar-sub">متصل بالسيرفر</div>
         </div>
       </div>
       <div class="topbar-actions">
+        <button type="button" id="topSkinBtn" class="icon-pill" title="تبديل المظهر العام (سوبر أدمن)" style="display:none;">🎨</button>
         <button type="button" id="topRefreshBtn" class="icon-pill" title="تحديث">🔄</button>
         <button type="button" id="topServerBtn" class="icon-pill" title="السيرفر والحساب">⚙️</button>
       </div>
@@ -317,10 +318,18 @@
         <input type="url" id="customServerInp" class="inp inp-sm" dir="ltr" placeholder="https://desktop-04jeumk.tail0632e0.ts.net" />
       </div>
 
+      <div id="superSkinCard" style="display:none;margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.32);align-items:center;justify-content:space-between;gap:8px;">
+        <div>
+          <div style="font-size:12px;font-weight:800;color:#f8fafc;">🎨 المظهر المركزي للمنظومة (Super Admin)</div>
+          <div id="superSkinStateLbl" style="font-size:11px;color:#38bdf8;margin-top:2px;">المظهر الحالي: الثيم الأصلي 🏛️</div>
+        </div>
+        <button type="button" id="toggleSuperSkinModalBtn" class="mini-btn" style="border-color:rgba(56,189,248,0.5);color:#38bdf8;white-space:nowrap;">⇄ تبديل للجميع</button>
+      </div>
+
       <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div>
           <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
-          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.6.0 (#1600)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.8.0 (#1800)</div>
         </div>
         <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
       </div>
