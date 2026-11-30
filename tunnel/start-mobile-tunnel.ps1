@@ -67,13 +67,18 @@ $payload = [ordered]@{
     backupUrl = "https://desktop-04jeumk.tail0632e0.ts.net"
     updatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 } | ConvertTo-Json
-Set-Content -LiteralPath $endpointFile -Value $payload -Encoding UTF8
+[System.IO.File]::WriteAllText($endpointFile, $payload, (New-Object System.Text.UTF8Encoding($false)))
 
 Set-Location $repoDir
 $env:GIT_TERMINAL_PROMPT = "0"
 $env:GCM_INTERACTIVE = "never"
-git add "tunnel/live-endpoint.json"
-git commit -m "tunnel: auto-publish live Cloudflare endpoint" 2>$null
-git push origin main 2>$null
+for ($attempt = 1; $attempt -le 4; $attempt++) {
+    git pull --rebase --autostash origin main 2>$null | Out-Null
+    git add "tunnel/live-endpoint.json"
+    git commit -m "tunnel: auto-publish live Cloudflare endpoint" 2>$null | Out-Null
+    git push origin main 2>$null
+    if ($LASTEXITCODE -eq 0) { break }
+    Start-Sleep -Seconds 5
+}
 
 Write-Host "LIVE_CLOUDFLARE_URL=$publicUrl"
