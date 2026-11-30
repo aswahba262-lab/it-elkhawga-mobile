@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.8.0",
-  "otaBuild": 1800,
+  "otaVersion": "1.8.1",
+  "otaBuild": 1801,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "إضافة الثيم التنفيذي الاختياري الجديد والتحكم المركزي الموحّد للسوبر أدمن فقط عبر الويب والموبايل",
+  "notes": "ثيم هوية الخواجة الرسمية الفاخرة (www.elkhawaga.com — Matte Onyx #101010 & Champagne Bronze #D9A05B) للسوبر أدمن",
   "files": [
     "index.html",
     "app.css",
