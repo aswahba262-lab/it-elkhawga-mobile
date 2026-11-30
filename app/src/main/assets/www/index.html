@@ -2,8 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#071326" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>IT ELKHAWAGA Mobile</title>
   <link rel="stylesheet" href="app.css" />
 </head>
@@ -22,10 +21,10 @@
       <div id="loginConnBadge" class="conn-pill checking">⏳ جاري الاتصال التلقائي بالسيرفر...</div>
 
       <form id="loginForm" autocomplete="on">
-        <label class="field-lbl">اسم المستخدم</label>
+        <label class="field-lbl" for="loginUser">اسم المستخدم</label>
         <input type="text" id="loginUser" class="inp" placeholder="أدخل اسم المستخدم" autocomplete="username" required />
 
-        <label class="field-lbl">كلمة المرور</label>
+        <label class="field-lbl" for="loginPass">كلمة المرور</label>
         <input type="password" id="loginPass" class="inp" placeholder="أدخل كلمة المرور" autocomplete="current-password" required />
 
         <label class="chk-row">
@@ -105,8 +104,8 @@
 
         <div id="devSubList">
           <div class="filter-bar">
-            <input type="search" id="devSearchInput" class="inp inp-sm" placeholder="🔍 ابحث باسم الجهاز أو الفرع أو الـ IP..." />
-            <select id="devGroupFilter" class="inp inp-sm" style="max-width:135px;">
+            <input type="search" id="devSearchInput" class="inp inp-sm" aria-label="بحث الأجهزة" placeholder="🔍 ابحث باسم الجهاز أو الفرع أو الـ IP..." />
+            <select id="devGroupFilter" class="inp inp-sm" title="تصفية حسب الفرع" style="max-width:135px;">
               <option value="">كل الفروع</option>
             </select>
           </div>
@@ -124,7 +123,7 @@
               <button type="button" id="syncPolicyBtn" class="mini-btn">⚡ مزامنة الآن</button>
             </div>
             <div class="inline-form" style="margin-top:8px;">
-              <input type="text" id="newAllowedSiteInp" class="inp inp-sm" dir="ltr" placeholder="example.com" />
+              <input type="text" id="newAllowedSiteInp" class="inp inp-sm" dir="ltr" aria-label="إضافة موقع مسموح" placeholder="example.com" />
               <button type="button" id="addAllowedSiteBtn" class="btn btn-primary btn-sm">➕ إضافة</button>
             </div>
             <div id="allowedSitesChips" class="chips-wrap" style="margin-top:10px;"></div>
@@ -142,7 +141,7 @@
 
         <div id="alrSubDlp">
           <div class="between-row" style="margin-bottom:8px;">
-            <select id="alertAckSelect" class="inp inp-sm" style="max-width:170px;">
+            <select id="alertAckSelect" class="inp inp-sm" title="حالة التنبيهات" style="max-width:170px;">
               <option value="0">غير المقروءة فقط</option>
               <option value="">كل التنبيهات</option>
             </select>
@@ -153,8 +152,8 @@
 
         <div id="alrSubArchive" style="display:none;">
           <div class="filter-bar">
-            <input type="search" id="archiveSearchInp" class="inp inp-sm" placeholder="🔍 ابحث باسم الملف أو الجهاز..." />
-            <select id="archiveChannelSel" class="inp inp-sm" style="max-width:130px;">
+            <input type="search" id="archiveSearchInp" class="inp inp-sm" aria-label="بحث الأرشيف" placeholder="🔍 ابحث باسم الملف أو الجهاز..." />
+            <select id="archiveChannelSel" class="inp inp-sm" title="تصفية قناة الأرشيف" style="max-width:130px;">
               <option value="">الكل</option>
               <option value="whatsapp_web">واتساب ويب</option>
               <option value="web_upload">رفع متصفح</option>
@@ -185,8 +184,8 @@
 
         <div id="bioSubLogs">
           <div class="filter-bar">
-            <input type="search" id="bioSearchInp" class="inp inp-sm" placeholder="🔍 ابحث باسم الموظف أو الكود أو الفرع..." />
-            <select id="bioDeviceSel" class="inp inp-sm" style="max-width:135px;">
+            <input type="search" id="bioSearchInp" class="inp inp-sm" aria-label="بحث حركات البصمة" placeholder="🔍 ابحث باسم الموظف أو الكود أو الفرع..." />
+            <select id="bioDeviceSel" class="inp inp-sm" title="تصفية حسب ماكينة البصمة" style="max-width:135px;">
               <option value="">كل الماكينات</option>
             </select>
           </div>
@@ -264,7 +263,7 @@
 
     <div id="camAudioVolBar" class="ptz-bar" style="display:none;align-items:center;gap:10px;">
       <span style="font-size:11.5px;color:#34d399;font-weight:700;">🔊 مستوى المايك:</span>
-      <input type="range" id="camAudioVolSlider" min="50" max="250" value="150" style="flex:1;max-width:190px;accent-color:#10b981;" />
+      <input type="range" id="camAudioVolSlider" title="مستوى صوت المايكروفون" min="50" max="250" value="150" style="flex:1;max-width:190px;accent-color:#10b981;" />
       <span id="camAudioVolVal" style="font-size:11.5px;color:#f8fafc;min-width:38px;" dir="ltr">150%</span>
     </div>
 
@@ -305,8 +304,8 @@
         <button type="button" id="closeServerModalBtn" class="mini-btn">✕</button>
       </div>
 
-      <label class="field-lbl">وضع الاتصال بالسيرفر</label>
-      <select id="serverModeSelect" class="inp inp-sm">
+      <label class="field-lbl" for="serverModeSelect">وضع الاتصال بالسيرفر</label>
+      <select id="serverModeSelect" class="inp inp-sm" title="وضع الاتصال بالسيرفر">
         <option value="auto">تلقائي ذكي (LAN سريع داخل الشركة / سحابي بالخارج)</option>
         <option value="cloud">سحابي مشفّر دائماً (Tailscale HTTPS)</option>
         <option value="lan">شبكة داخلية / VPN مباشرة (192.168.20.164:8790)</option>
@@ -314,7 +313,7 @@
       </select>
 
       <div id="customServerWrap" style="display:none;margin-top:8px;">
-        <label class="field-lbl">عنوان السيرفر المخصص</label>
+        <label class="field-lbl" for="customServerInp">عنوان السيرفر المخصص</label>
         <input type="url" id="customServerInp" class="inp inp-sm" dir="ltr" placeholder="https://desktop-04jeumk.tail0632e0.ts.net" />
       </div>
 

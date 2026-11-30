@@ -1,6 +1,6 @@
 {
-  "otaVersion": "1.6.0",
-  "otaBuild": 1600,
+  "otaVersion": "1.6.1",
+  "otaBuild": 1601,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
   "notes": "محرك WebCodecs H.264 0-Copy فائق السرعة للموبايل (أخف بـ 80% في استهلاك الإنترنت وبدون أي تقطيع أو تأخير)",
