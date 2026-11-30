@@ -1,3 +1,7 @@
+param(
+    [switch]$ForceRestart
+)
+
 $ErrorActionPreference = "Continue"
 $tunnelDir = "C:\IT-ELKHAWGA-Mobile\tunnel"
 $repoDir   = "C:\IT-ELKHAWGA-Mobile"
@@ -12,8 +16,8 @@ if (-not (Test-Path -LiteralPath $cfExe) -and (Test-Path -LiteralPath $srcCf)) {
 $endpointFile = Join-Path $tunnelDir "live-endpoint.json"
 $logFile      = Join-Path $tunnelDir "tunnel.log"
 
-# If existing cloudflared tunnel is already healthy, keep it running
-if (Test-Path -LiteralPath $endpointFile) {
+# If existing cloudflared tunnel is already healthy, keep it running unless -ForceRestart
+if (-not $ForceRestart -and (Test-Path -LiteralPath $endpointFile)) {
     try {
         $cur = Get-Content -LiteralPath $endpointFile -Raw | ConvertFrom-Json
         if ($cur.cloudUrl) {
@@ -35,8 +39,25 @@ Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction Si
 Start-Sleep -Milliseconds 600
 if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }
 
+# Prefer dedicated Secondary Wi-Fi Internet Line for Mobile Upload if connected (up to 8s wait on boot)
+$wifiIp = $null
+for ($w = 0; $w -lt 8; $w++) {
+    $cand = Get-NetIPAddress -InterfaceAlias "Wi-Fi*" -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
+        Select-Object -First 1 -ExpandProperty IPAddress
+    if ($cand) {
+        $wifiIp = $cand
+        break
+    }
+    $wifiAdapter = Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue
+    if (-not $wifiAdapter) { break }
+    Start-Sleep -Seconds 1
+}
+
+$bindArg = if ($wifiIp) { "--edge-bind-address $wifiIp " } else { "" }
+
 # Launch detached via Win32_Process so it survives session exit
-$cmdLine = "`"$cfExe`" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8790 --logfile `"$logFile`""
+$cmdLine = "`"$cfExe`" tunnel --no-autoupdate --protocol http2 $bindArg--url http://127.0.0.1:8790 --logfile `"$logFile`""
 $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
 $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
     CommandLine = $cmdLine
