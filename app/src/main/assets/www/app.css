@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Marcellus&family=Tajawal:wght@500;700;800;900&display=swap');
+
 :root {
   --bg: #071326;
   --bg-card: #0e1f3a;
@@ -32,6 +34,11 @@ html, body {
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
+}
+
+input, textarea, select {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 input, select, textarea {
@@ -864,7 +871,6 @@ body.wall-fullscreen .cam-tile {
    معزول بالكامل 100% تحت html[data-ui-skin="executive"] دون أي مساس بالثيم الأصلي
    أو بمحرك بث الكاميرات المباشر H.264 WebCodecs!
    ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Marcellus&family=Tajawal:wght@500;700;800;900&display=swap');
 
 html:not([data-ui-skin="executive"]) .mob-spatial-only {
   display: none !important;

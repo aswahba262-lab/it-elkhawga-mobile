@@ -1,14 +1,14 @@
 {
-  "otaVersion": "1.9.0",
-  "otaBuild": 1900,
+  "otaVersion": "1.9.1",
+  "otaBuild": 1901,
   "minNativeVersionCode": 5,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v1.9.0: النظام الفضائي الجديد ELKHAWAGA Spatial OS + شاشة القفل الزجاجية + رادار الشبكة ومفاتيح iOS السريعة",
+  "notes": "الإصدار v1.9.1: مراجعة وتأمين شامل لكافة الأزرار والتنقل والدمج الكامل للنظام الفضائي ELKHAWAGA Spatial OS",
   "files": [
     "index.html",
     "app.css",
     "app.js",
-    "spatial-mobile.js",
+    "logo.png",
     "ota-manifest.json"
   ]
 }

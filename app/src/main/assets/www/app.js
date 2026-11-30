@@ -1,6 +1,13 @@
 (function () {
   'use strict';
 
+  if (typeof Node !== 'undefined' && Node.prototype && !Node.prototype.closest) {
+    Node.prototype.closest = function (sel) {
+      const el = this.nodeType === 1 ? this : this.parentElement;
+      return el && el.closest ? el.closest(sel) : null;
+    };
+  }
+
   const DEFAULT_LAN_URL = 'http://192.168.20.164:8790';
   const DEFAULT_CLOUD_URL = 'https://desktop-04jeumk.tail0632e0.ts.net';
   const LIVE_TUNNEL_JSON_URL = 'https://raw.githubusercontent.com/aswahba262-lab/it-elkhawga-mobile/main/tunnel/live-endpoint.json';
@@ -2274,21 +2281,29 @@
     loadBiometricsData(true);
   }
 
+  function on(id, ev, fn) {
+    const el = $(id);
+    if (el) el.addEventListener(ev, fn);
+  }
+
   // Bind UI listeners
   document.addEventListener('click', async (e) => {
-    const navBtn = e.target.closest('.nav-tab');
+    const target = (e.target && e.target.nodeType === 3) ? e.target.parentElement : e.target;
+    if (!target || !target.closest) return;
+
+    const navBtn = target.closest('.nav-tab');
     if (navBtn) {
       switchMainTab(navBtn.getAttribute('data-tab'));
       return;
     }
 
-    const jumpBtn = e.target.closest('[data-jump-tab]');
+    const jumpBtn = target.closest('[data-jump-tab]');
     if (jumpBtn) {
       switchMainTab(jumpBtn.getAttribute('data-jump-tab'));
       return;
     }
 
-    const brBtn = e.target.closest('[data-br]');
+    const brBtn = target.closest('[data-br]');
     if (brBtn) {
       camSelectedBranch = brBtn.getAttribute('data-br');
       camPage = 0;
@@ -2297,7 +2312,7 @@
       return;
     }
 
-    const colBtn = e.target.closest('[data-cam-cols]');
+    const colBtn = target.closest('[data-cam-cols]');
     if (colBtn) {
       camCols = Number(colBtn.getAttribute('data-cam-cols') || 2);
       camPage = 0;
@@ -2305,7 +2320,7 @@
       return;
     }
 
-    const micBtn = e.target.closest('[data-cam-mic]');
+    const micBtn = target.closest('[data-cam-mic]');
     if (micBtn) {
       e.stopPropagation();
       const idx = Number(micBtn.getAttribute('data-cam-mic') || 0);
@@ -2314,14 +2329,14 @@
       return;
     }
 
-    const tileEl = e.target.closest('[data-open-idx]');
+    const tileEl = target.closest('[data-open-idx]');
     if (tileEl) {
       const idx = Number(tileEl.getAttribute('data-open-idx') || 0);
       openCamModal(getAllCameraTiles(), idx, true);
       return;
     }
 
-    const ptzBtn = e.target.closest('[data-ptz]');
+    const ptzBtn = target.closest('[data-ptz]');
     if (ptzBtn && camModalState) {
       const code = ptzBtn.getAttribute('data-ptz');
       rpc('cctv_action', {
@@ -2332,18 +2347,18 @@
     }
 
     // Device subtabs
-    const devSub = e.target.closest('[data-dev-sub]');
+    const devSub = target.closest('[data-dev-sub]');
     if (devSub) {
       const k = devSub.getAttribute('data-dev-sub');
       document.querySelectorAll('[data-dev-sub]').forEach((b) => b.classList.toggle('active', b === devSub));
-      $('devSubList').style.display = k === 'list' ? 'block' : 'none';
-      $('devSubGroups').style.display = k === 'groups' ? 'block' : 'none';
-      $('devSubSites').style.display = k === 'sites' ? 'block' : 'none';
+      if ($('devSubList')) $('devSubList').style.display = k === 'list' ? 'block' : 'none';
+      if ($('devSubGroups')) $('devSubGroups').style.display = k === 'groups' ? 'block' : 'none';
+      if ($('devSubSites')) $('devSubSites').style.display = k === 'sites' ? 'block' : 'none';
       return;
     }
 
     // Device command
-    const devCmdBtn = e.target.closest('[data-dev-cmd]');
+    const devCmdBtn = target.closest('[data-dev-cmd]');
     if (devCmdBtn) {
       const id = devCmdBtn.getAttribute('data-id');
       const cmd = devCmdBtn.getAttribute('data-dev-cmd');
@@ -2367,14 +2382,14 @@
     }
 
     // Device live screenshot
-    const shotBtn = e.target.closest('[data-dev-shot]');
+    const shotBtn = target.closest('[data-dev-shot]');
     if (shotBtn) {
       const id = shotBtn.getAttribute('data-dev-shot');
       const title = shotBtn.getAttribute('data-title');
       const src = shotBtn.getAttribute('data-src');
-      $('mediaViewerTitle').textContent = '📸 شاشة: ' + title;
-      $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">⏳ جاري التقاط صورة حية لشاشة الجهاز...</div>';
-      $('mediaViewerModal').style.display = 'flex';
+      if ($('mediaViewerTitle')) $('mediaViewerTitle').textContent = '📸 شاشة: ' + title;
+      if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">⏳ جاري التقاط صورة حية لشاشة الجهاز...</div>';
+      if ($('mediaViewerModal')) $('mediaViewerModal').style.display = 'flex';
       try {
         await rpc('request_screenshot', { deviceId: id, transport: src, mode: 'once' });
         await new Promise((r) => setTimeout(r, 2400));
@@ -2382,18 +2397,18 @@
         const b64 = (shot && (shot.image || shot.screenshot_b64 || shot.data)) || '';
         if (b64) {
           const srcUrl = b64.startsWith('data:') ? b64 : 'data:image/jpeg;base64,' + b64;
-          $('mediaViewerBody').innerHTML = `<img src="${srcUrl}" style="max-width:100%;border-radius:10px;" />`;
+          if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = `<img src="${srcUrl}" style="max-width:100%;border-radius:10px;" />`;
         } else {
-          $('mediaViewerBody').innerHTML = '<div style="color:#fca5a5;">لم تصل اللقطة بعد — تأكد أن الجهاز متصل ثم حاول ثانية</div>';
+          if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = '<div style="color:#fca5a5;">لم تصل اللقطة بعد — تأكد أن الجهاز متصل ثم حاول ثانية</div>';
         }
       } catch (err) {
-        $('mediaViewerBody').innerHTML = `<div style="color:#fca5a5;">${esc(err.message || err)}</div>`;
+        if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = `<div style="color:#fca5a5;">${esc(err.message || err)}</div>`;
       }
       return;
     }
 
     // RustDesk mobile deep link
-    const rdBtn = e.target.closest('[data-rd-id]');
+    const rdBtn = target.closest('[data-rd-id]');
     if (rdBtn) {
       const rdId = rdBtn.getAttribute('data-rd-id').replace(/\s+/g, '');
       const rdPw = rdBtn.getAttribute('data-rd-pw') || 'KH2027kh';
@@ -2402,7 +2417,7 @@
     }
 
     // Group command
-    const grpCmdBtn = e.target.closest('[data-grp-cmd]');
+    const grpCmdBtn = target.closest('[data-grp-cmd]');
     if (grpCmdBtn) {
       const gid = grpCmdBtn.getAttribute('data-gid');
       const cmd = grpCmdBtn.getAttribute('data-grp-cmd');
@@ -2424,7 +2439,7 @@
       return;
     }
 
-    const grpMsgBtn = e.target.closest('[data-grp-msg]');
+    const grpMsgBtn = target.closest('[data-grp-msg]');
     if (grpMsgBtn) {
       const gid = grpMsgBtn.getAttribute('data-gid');
       const gname = grpMsgBtn.getAttribute('data-gname');
@@ -2446,7 +2461,7 @@
       return;
     }
 
-    const rmSiteBtn = e.target.closest('[data-rm-site]');
+    const rmSiteBtn = target.closest('[data-rm-site]');
     if (rmSiteBtn) {
       const site = rmSiteBtn.getAttribute('data-rm-site');
       try {
@@ -2460,17 +2475,17 @@
     }
 
     // Alerts subtabs
-    const alrSub = e.target.closest('[data-alr-sub]');
+    const alrSub = target.closest('[data-alr-sub]');
     if (alrSub) {
       const k = alrSub.getAttribute('data-alr-sub');
       document.querySelectorAll('[data-alr-sub]').forEach((b) => b.classList.toggle('active', b === alrSub));
-      $('alrSubDlp').style.display = k === 'dlp' ? 'block' : 'none';
-      $('alrSubArchive').style.display = k === 'archive' ? 'block' : 'none';
-      $('alrSubWhatsapp').style.display = k === 'whatsapp' ? 'block' : 'none';
+      if ($('alrSubDlp')) $('alrSubDlp').style.display = k === 'dlp' ? 'block' : 'none';
+      if ($('alrSubArchive')) $('alrSubArchive').style.display = k === 'archive' ? 'block' : 'none';
+      if ($('alrSubWhatsapp')) $('alrSubWhatsapp').style.display = k === 'whatsapp' ? 'block' : 'none';
       return;
     }
 
-    const ackBtn = e.target.closest('[data-alr-ack]');
+    const ackBtn = target.closest('[data-alr-ack]');
     if (ackBtn) {
       const id = ackBtn.getAttribute('data-alr-ack');
       try {
@@ -2480,38 +2495,38 @@
       return;
     }
 
-    const mediaBtn = e.target.closest('[data-alr-media]');
+    const mediaBtn = target.closest('[data-alr-media]');
     if (mediaBtn) {
       const id = mediaBtn.getAttribute('data-alr-media');
-      $('mediaViewerTitle').textContent = '🖼️ لقطة التنبيه الأمني';
-      $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">⏳ جاري تحميل الصورة...</div>';
-      $('mediaViewerModal').style.display = 'flex';
+      if ($('mediaViewerTitle')) $('mediaViewerTitle').textContent = '🖼️ لقطة التنبيه الأمني';
+      if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">⏳ جاري تحميل الصورة...</div>';
+      if ($('mediaViewerModal')) $('mediaViewerModal').style.display = 'flex';
       try {
         const m = await rpc('get_alert_media', { alertId: id });
         const img = (m && (m.screenshot_b64 || m.camera_b64 || m.image)) || '';
         if (img) {
           const url = img.startsWith('data:') ? img : 'data:image/jpeg;base64,' + img;
-          $('mediaViewerBody').innerHTML = `<img src="${url}" style="max-width:100%;border-radius:10px;" />`;
+          if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = `<img src="${url}" style="max-width:100%;border-radius:10px;" />`;
         } else {
-          $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">لا توجد لقطة محفوظة لهذا التنبيه</div>';
+          if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = '<div style="color:#94a3b8;">لا توجد لقطة محفوظة لهذا التنبيه</div>';
         }
       } catch (err) {
-        $('mediaViewerBody').innerHTML = `<div style="color:#fca5a5;">${esc(err.message || err)}</div>`;
+        if ($('mediaViewerBody')) $('mediaViewerBody').innerHTML = `<div style="color:#fca5a5;">${esc(err.message || err)}</div>`;
       }
       return;
     }
 
     // Biometrics subtabs & actions
-    const bioSub = e.target.closest('[data-bio-sub]');
+    const bioSub = target.closest('[data-bio-sub]');
     if (bioSub) {
       const k = bioSub.getAttribute('data-bio-sub');
       document.querySelectorAll('[data-bio-sub]').forEach((b) => b.classList.toggle('active', b === bioSub));
-      $('bioSubLogs').style.display = k === 'logs' ? 'block' : 'none';
-      $('bioSubMachines').style.display = k === 'machines' ? 'block' : 'none';
+      if ($('bioSubLogs')) $('bioSubLogs').style.display = k === 'logs' ? 'block' : 'none';
+      if ($('bioSubMachines')) $('bioSubMachines').style.display = k === 'machines' ? 'block' : 'none';
       return;
     }
 
-    const bioPullBtn = e.target.closest('[data-bio-pull]');
+    const bioPullBtn = target.closest('[data-bio-pull]');
     if (bioPullBtn) {
       const id = bioPullBtn.getAttribute('data-bio-pull');
       bioPullBtn.disabled = true;
@@ -2527,7 +2542,7 @@
       return;
     }
 
-    const bioProbeBtn = e.target.closest('[data-bio-probe]');
+    const bioProbeBtn = target.closest('[data-bio-probe]');
     if (bioProbeBtn) {
       const id = bioProbeBtn.getAttribute('data-bio-probe');
       try {
@@ -2541,75 +2556,67 @@
   });
 
   // Camera controls
-  $('camPrevPage').addEventListener('click', () => {
+  on('camPrevPage', 'click', () => {
     if (camPage > 0) { camPage -= 1; renderCameraWall(); }
   });
-  $('camNextPage').addEventListener('click', () => {
+  on('camNextPage', 'click', () => {
     camPage += 1;
     renderCameraWall();
   });
-  $('camPlayToggleBtn').addEventListener('click', () => {
+  on('camPlayToggleBtn', 'click', () => {
     camLivePlaying = !camLivePlaying;
     if (!camLivePlaying) stopMobAudio(true);
     renderCameraWall();
   });
-  if ($('camWallFsBtn')) {
-    $('camWallFsBtn').addEventListener('click', () => setWallFullscreen(true));
-  }
-  if ($('camExitWallFsBtn')) {
-    $('camExitWallFsBtn').addEventListener('click', () => setWallFullscreen(false));
-  }
+  on('camWallFsBtn', 'click', () => setWallFullscreen(true));
+  on('camExitWallFsBtn', 'click', () => setWallFullscreen(false));
 
-  $('camModalClose').addEventListener('click', closeCamModal);
-  if ($('camModalAudioBtn')) {
-    $('camModalAudioBtn').addEventListener('click', () => {
-      if (camModalState && camModalState.tile) toggleMobAudio(camModalState.tile);
-    });
-  }
-  if ($('camAudioVolSlider')) {
-    $('camAudioVolSlider').addEventListener('input', (ev) => {
-      const pct = Number(ev.target.value || 150);
-      mobAudioVolume = pct / 100;
-      if ($('camAudioVolVal')) $('camAudioVolVal').textContent = pct + '%';
-      if (mobAudioGain) mobAudioGain.gain.value = mobAudioVolume;
-    });
-  }
-  if ($('camModalFsBtn')) {
-    $('camModalFsBtn').addEventListener('click', () => {
-      const m = $('camModal');
-      const nextImm = !m.classList.contains('immersive');
-      m.classList.toggle('immersive', nextImm);
-      if (nextImm) {
-        enterNativeFs(m, true);
-        toast('⛶ وضع ملء الشاشة (المس الشاشة لإظهار الأزرار)');
-      } else {
-        exitNativeFs();
-      }
-    });
-  }
-  $('camPrevBtn').addEventListener('click', () => {
+  on('camModalClose', 'click', closeCamModal);
+  on('camModalAudioBtn', 'click', () => {
+    if (camModalState && camModalState.tile) toggleMobAudio(camModalState.tile);
+  });
+  on('camAudioVolSlider', 'input', (ev) => {
+    const pct = Number(ev.target.value || 150);
+    mobAudioVolume = pct / 100;
+    if ($('camAudioVolVal')) $('camAudioVolVal').textContent = pct + '%';
+    if (mobAudioGain) mobAudioGain.gain.value = mobAudioVolume;
+  });
+  on('camModalFsBtn', 'click', () => {
+    const m = $('camModal');
+    if (!m) return;
+    const nextImm = !m.classList.contains('immersive');
+    m.classList.toggle('immersive', nextImm);
+    if (nextImm) {
+      enterNativeFs(m, true);
+      toast('⛶ وضع ملء الشاشة (المس الشاشة لإظهار الأزرار)');
+    } else {
+      exitNativeFs();
+    }
+  });
+  on('camPrevBtn', 'click', () => {
     if (camModalState) openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
   });
-  $('camNextBtn').addEventListener('click', () => {
+  on('camNextBtn', 'click', () => {
     if (camModalState) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
   });
-  $('camModalHdBtn').addEventListener('click', () => {
+  on('camModalHdBtn', 'click', () => {
     if (camModalState) openCamModal(camModalState.tiles, camModalState.index, !camModalState.hd);
   });
-  $('camResetZoomBtn').addEventListener('click', () => {
+  on('camResetZoomBtn', 'click', () => {
     zoomScale = zoomScale > 1.1 ? 1 : 2.2;
     panX = 0;
     panY = 0;
     applyTheaterTransform();
   });
-  $('camPtzToggleBtn').addEventListener('click', () => {
+  on('camPtzToggleBtn', 'click', () => {
     const b = $('camPtzBar');
-    b.style.display = b.style.display === 'none' ? 'flex' : 'none';
+    if (b) b.style.display = b.style.display === 'none' ? 'flex' : 'none';
   });
 
   // Touch Pinch-to-Zoom & Swipe on Theater Stage
   (function initStageTouch() {
     const stage = $('camTheaterStage');
+    if (!stage) return;
     let startDist = 0;
     let startZoom = 1;
     let touchStartX = 0;
@@ -2662,7 +2669,7 @@
         if (Math.abs(dx) > 65 && dy < 70) {
           if (dx > 0) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
           else openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
-        } else if (Math.abs(dx) < 12 && dy < 12 && $('camModal').classList.contains('immersive')) {
+        } else if (Math.abs(dx) < 12 && dy < 12 && $('camModal') && $('camModal').classList.contains('immersive')) {
           $('camModal').classList.remove('immersive');
         }
       }
@@ -2670,41 +2677,42 @@
   })();
 
   // Filter inputs
-  $('devSearchInput').addEventListener('input', renderDevicesCards);
-  $('devGroupFilter').addEventListener('change', renderDevicesCards);
-  $('addAllowedSiteBtn').addEventListener('click', async () => {
-    const val = ($('newAllowedSiteInp').value || '').trim();
+  on('devSearchInput', 'input', renderDevicesCards);
+  on('devGroupFilter', 'change', renderDevicesCards);
+  on('addAllowedSiteBtn', 'click', async () => {
+    const inp = $('newAllowedSiteInp');
+    const val = (inp && inp.value || '').trim();
     if (!val) return;
     try {
       await rpc('add_site', { site: val });
-      $('newAllowedSiteInp').value = '';
+      if (inp) inp.value = '';
       toast('✅ تمت إضافة الموقع');
       loadDevicesAndGroups(true);
     } catch (e) {
       toast('فشل: ' + (e.message || e));
     }
   });
-  $('syncPolicyBtn').addEventListener('click', async () => {
+  on('syncPolicyBtn', 'click', async () => {
     try {
       await rpc('sync_policy_now', {});
       toast('⚡ تمت مزامنة السياسات مع الفروع');
     } catch (_) { }
   });
 
-  $('alertAckSelect').addEventListener('change', () => loadAlertsAndArchive(false));
-  $('ackAllAlertsBtn').addEventListener('click', async () => {
+  on('alertAckSelect', 'change', () => loadAlertsAndArchive(false));
+  on('ackAllAlertsBtn', 'click', async () => {
     try {
       await rpc('ack_all_alerts', { alertType: null });
       toast('✓ تم تأكيد قراءة جميع التنبيهات');
       loadAlertsAndArchive(true);
     } catch (_) { }
   });
-  $('archiveSearchInp').addEventListener('input', () => loadAlertsAndArchive(true));
-  $('archiveChannelSel').addEventListener('change', () => loadAlertsAndArchive(true));
+  on('archiveSearchInp', 'input', () => loadAlertsAndArchive(true));
+  on('archiveChannelSel', 'change', () => loadAlertsAndArchive(true));
 
-  $('bioSearchInp').addEventListener('input', renderBioLogs);
-  $('bioDeviceSel').addEventListener('change', renderBioLogs);
-  $('bioPullAllBtn').addEventListener('click', async () => {
+  on('bioSearchInp', 'input', renderBioLogs);
+  on('bioDeviceSel', 'change', renderBioLogs);
+  on('bioPullAllBtn', 'click', async () => {
     toast('⏳ جاري سحب البصمات من جميع الفروع...');
     try {
       await rpc('biometrics_action', { action: 'pull_logs', payload: {} });
@@ -2715,47 +2723,47 @@
     }
   });
 
-  $('closeMediaViewerBtn').addEventListener('click', () => {
-    $('mediaViewerModal').style.display = 'none';
+  on('closeMediaViewerBtn', 'click', () => {
+    if ($('mediaViewerModal')) $('mediaViewerModal').style.display = 'none';
   });
 
   // Topbar & Server Config Modal
-  $('topRefreshBtn').addEventListener('click', () => {
+  on('topRefreshBtn', 'click', () => {
     toast('🔄 جاري تحديث البيانات...');
     switchMainTab(currentTab);
   });
 
   const openServerSheet = () => {
-    $('serverModeSelect').value = serverMode;
-    $('customServerInp').value = customServerUrl;
-    $('customServerWrap').style.display = serverMode === 'custom' ? 'block' : 'none';
-    $('serverModal').style.display = 'flex';
+    if ($('serverModeSelect')) $('serverModeSelect').value = serverMode;
+    if ($('customServerInp')) $('customServerInp').value = customServerUrl;
+    if ($('customServerWrap')) $('customServerWrap').style.display = serverMode === 'custom' ? 'block' : 'none';
+    if ($('serverModal')) $('serverModal').style.display = 'flex';
   };
-  $('openServerCfgBtn').addEventListener('click', openServerSheet);
-  $('topServerBtn').addEventListener('click', openServerSheet);
-  $('closeServerModalBtn').addEventListener('click', () => {
-    $('serverModal').style.display = 'none';
+  on('openServerCfgBtn', 'click', openServerSheet);
+  on('topServerBtn', 'click', openServerSheet);
+  on('closeServerModalBtn', 'click', () => {
+    if ($('serverModal')) $('serverModal').style.display = 'none';
   });
-  $('serverModeSelect').addEventListener('change', (e) => {
-    $('customServerWrap').style.display = e.target.value === 'custom' ? 'block' : 'none';
+  on('serverModeSelect', 'change', (e) => {
+    if ($('customServerWrap')) $('customServerWrap').style.display = e.target.value === 'custom' ? 'block' : 'none';
   });
-  $('saveServerCfgBtn').addEventListener('click', async () => {
-    serverMode = $('serverModeSelect').value;
-    customServerUrl = ($('customServerInp').value || '').trim();
+  on('saveServerCfgBtn', 'click', async () => {
+    if ($('serverModeSelect')) serverMode = $('serverModeSelect').value;
+    if ($('customServerInp')) customServerUrl = ($('customServerInp').value || '').trim();
     localStorage.setItem('itk_mob_srv_mode', serverMode);
     localStorage.setItem('itk_mob_srv_custom', customServerUrl);
-    $('serverModal').style.display = 'none';
+    if ($('serverModal')) $('serverModal').style.display = 'none';
     const ok = await resolveBestServer();
     toast(ok ? '🟢 تم الاتصال بالسيرفر بنجاح' : '🔴 تعذر الوصول للسيرفر المحدد');
     if (ok && authToken) switchMainTab(currentTab);
   });
-  $('logoutBtn').addEventListener('click', () => {
-    $('serverModal').style.display = 'none';
+  on('logoutBtn', 'click', () => {
+    if ($('serverModal')) $('serverModal').style.display = 'none';
     handleForceLogout('');
   });
 
   // Login Form
-  $('loginForm').addEventListener('submit', async (e) => {
+  on('loginForm', 'submit', async (e) => {
     e.preventDefault();
     const eb = $('loginError');
     eb.style.display = 'none';
@@ -2942,4 +2950,74 @@
       }
     }
   })();
+
+  // --- ELKHAWAGA Spatial Mobile OS Widget Enhancer (Bundled in app.js for 100% OTA compatibility) ---
+  function mountMobileLockScreen() {
+    var ls = document.getElementById('loginScreen');
+    var card = ls ? ls.querySelector('.login-card') : null;
+    if (!ls || !card || document.getElementById('mobSpLockHero')) return;
+
+    var rings = document.createElement('div');
+    rings.className = 'mob-sp-lock-rings mob-spatial-only';
+    rings.innerHTML = '<div class="r1"></div><div class="r2"></div>';
+    ls.insertBefore(rings, ls.firstChild);
+
+    var hero = document.createElement('div');
+    hero.id = 'mobSpLockHero';
+    hero.className = 'mob-sp-lock-hero mob-spatial-only';
+    hero.innerHTML =
+      '<div class="mob-sp-lock-pill" dir="ltr">🛡️ ELKHAWAGA SPATIAL MOBILE</div>' +
+      '<div class="mob-sp-lock-time" id="mobSpLockClock" dir="ltr">--:--</div>' +
+      '<div class="mob-sp-lock-date" id="mobSpLockDate">--</div>';
+    ls.insertBefore(hero, card);
+
+    var foot = document.createElement('div');
+    foot.className = 'mob-sp-lock-foot mob-spatial-only';
+    foot.innerHTML = '© شركة الخواجة (ELKHAWAGA) · بوابة الإدارة المشفّرة';
+    ls.appendChild(foot);
+
+    syncMobileLockClock();
+  }
+
+  function syncMobileLockClock() {
+    var now = new Date();
+    var c = document.getElementById('mobSpLockClock');
+    if (c) c.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+    var d = document.getElementById('mobSpLockDate');
+    if (d) {
+      try {
+        d.textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+      } catch (e) {
+        d.textContent = now.toDateString();
+      }
+    }
+  }
+
+  function mountMobileRadar() {
+    var home = document.getElementById('tab-home');
+    if (!home || document.getElementById('mobSpatialRadarWidget')) return;
+    var box = document.createElement('div');
+    box.id = 'mobSpatialRadarWidget';
+    box.className = 'mob-sp-radar-card mob-spatial-only';
+    box.innerHTML =
+      '<div class="mob-sp-radar"><div class="mob-sp-sweep"></div></div>' +
+      '<div style="flex:1;min-width:0;">' +
+        '<div style="font-size:11px;font-weight:800;color:#EAC089;letter-spacing:0.04em;" dir="ltr">ELKHAWAGA SPATIAL OS</div>' +
+        '<div style="font-size:15px;font-weight:900;color:#F4FBF9;margin:2px 0 4px;">رادار الشبكة وأمن الفروع</div>' +
+        '<div id="mobSpRadarSummary" style="font-size:12px;color:#98B0A9;font-weight:700;">🛡️ حماية USB والـ DLP والبث المباشر نشطة</div>' +
+      '</div>';
+    home.insertBefore(box, home.firstChild);
+  }
+
+  function syncMobileRadar() {
+    var sum = document.getElementById('mobSpRadarSummary');
+    if (!sum) return;
+    var onCnt = (document.getElementById('devKpiOnline') || {}).textContent || '0';
+    var blCnt = (document.getElementById('devKpiBlocked') || {}).textContent || '0';
+    sum.textContent = '🟢 ' + onCnt + ' جهاز متصل · 🔒 ' + blCnt + ' مقفول · درع USB نشط';
+  }
+
+  mountMobileLockScreen();
+  mountMobileRadar();
+  setInterval(() => { syncMobileRadar(); syncMobileLockClock(); }, 2500);
 })();
