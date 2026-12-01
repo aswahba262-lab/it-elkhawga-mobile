@@ -1317,3 +1317,157 @@ html[data-ui-skin="executive"] .toast-box {
   background: rgba(16, 26, 24, 0.95);
   border-color: #34d399;
 }
+
+/* ==========================================================================
+   بكرة التحكم الدائرية الحديثة 360° للموبايل (DMSS Circular PTZ Wheel) + التحدث الحي
+   ========================================================================== */
+.mob-dmss-ptz-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 12px !important;
+  background: linear-gradient(160deg, rgba(10, 20, 30, 0.94), rgba(4, 10, 18, 0.97)) !important;
+  border-top: 1px solid rgba(56, 189, 248, 0.34) !important;
+  user-select: none;
+  touch-action: none;
+}
+
+.mob-dmss-wheel {
+  position: relative;
+  width: 138px;
+  height: 138px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.97) 0%, rgba(15, 34, 52, 0.92) 58%, rgba(28, 64, 88, 0.55) 100%);
+  border: 2px solid rgba(56, 189, 248, 0.42);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.85), 0 8px 20px rgba(0, 0, 0, 0.6);
+  touch-action: none;
+}
+
+.mob-dmss-ring {
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  border: 1px dashed rgba(52, 211, 153, 0.3);
+  pointer-events: none;
+}
+
+.mob-dmss-dir {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.86);
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  z-index: 2;
+}
+.mob-dmss-dir.d-ru, .mob-dmss-dir.d-rd, .mob-dmss-dir.d-ld, .mob-dmss-dir.d-lu {
+  font-size: 9.5px;
+  color: rgba(148, 163, 184, 0.72);
+}
+.mob-dmss-dir.active {
+  color: #ffffff;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.85), rgba(14, 165, 233, 0.48));
+  border-color: #6ee7b7;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.75);
+  transform: scale(1.12);
+}
+.mob-dmss-dir.d-u  { top: 16px; left: 50%; }
+.mob-dmss-dir.d-ru { top: 27px; left: calc(100% - 27px); }
+.mob-dmss-dir.d-r  { top: 50%; left: calc(100% - 16px); }
+.mob-dmss-dir.d-rd { top: calc(100% - 27px); left: calc(100% - 27px); }
+.mob-dmss-dir.d-d  { top: calc(100% - 16px); left: 50%; }
+.mob-dmss-dir.d-ld { top: calc(100% - 27px); left: 27px; }
+.mob-dmss-dir.d-l  { top: 50%; left: 16px; }
+.mob-dmss-dir.d-lu { top: 27px; left: 27px; }
+
+.mob-dmss-puck {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 50px;
+  height: 50px;
+  margin: -25px 0 0 -25px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #0284c7 50%, #0f172a 100%);
+  border: 2px solid rgba(186, 230, 253, 0.75);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7), 0 0 14px rgba(56, 189, 248, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.45);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: none;
+}
+.mob-dmss-puck.dragging {
+  transition: none;
+  background: radial-gradient(circle at 35% 30%, #34d399 0%, #059669 55%, #064e3b 100%);
+  border-color: #a7f3d0;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75), 0 0 22px rgba(16, 185, 129, 0.8);
+}
+.mob-dmss-puck-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.36) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.mob-dmss-side {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 138px;
+}
+.mob-dmss-status {
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.34);
+}
+.mob-dmss-zoom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.mob-ptz-pill {
+  justify-content: center;
+  height: 32px;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+.mob-ptz-pill.subtle {
+  height: 28px;
+  font-size: 10px !important;
+  opacity: 0.88;
+}
+.mob-ptz-pill.active {
+  background: linear-gradient(135deg, #10b981, #0284c7) !important;
+  border-color: #6ee7b7 !important;
+  color: #ffffff !important;
+}
+
+@keyframes mobTalkPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+  50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+}
+.mob-talk-live {
+  background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+  border-color: #fca5a5 !important;
+  color: #ffffff !important;
+  animation: mobTalkPulse 1.2s infinite !important;
+}

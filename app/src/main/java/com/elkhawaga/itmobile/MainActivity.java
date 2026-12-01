@@ -1,11 +1,13 @@
 package com.elkhawaga.itmobile;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -19,6 +21,7 @@ import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -51,10 +54,12 @@ public class MainActivity extends Activity {
     private static final String OTA_RAW_BASE = "https://raw.githubusercontent.com/aswahba262-lab/it-elkhawga-mobile/main/app/src/main/assets/www/";
     private static final String PREFS_NAME = "itk_ota_prefs";
 
+    private static final int REQ_RECORD_AUDIO = 701;
     private WebView webView;
     private FrameLayout rootLayout;
     private View customFullscreenView;
     private WebChromeClient.CustomViewCallback customViewCallback;
+    private PermissionRequest pendingMicPermRequest;
 
     private final AtomicBoolean otaBusy = new AtomicBoolean(false);
     private long lastAutoCheckMs = 0L;
@@ -163,6 +168,42 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (request == null) return;
+                        boolean wantsMic = false;
+                        String[] res = request.getResources();
+                        if (res != null) {
+                            for (String r : res) {
+                                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) {
+                                    wantsMic = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (wantsMic) {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                try {
+                                    request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                                } catch (Exception ignored) {
+                                }
+                            } else {
+                                pendingMicPermRequest = request;
+                                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO);
+                            }
+                        } else {
+                            try {
+                                request.deny();
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                });
+            }
+
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customFullscreenView != null) {
@@ -573,6 +614,26 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO && pendingMicPermRequest != null) {
+            PermissionRequest req = pendingMicPermRequest;
+            pendingMicPermRequest = null;
+            if (grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                try {
+                    req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } catch (Exception ignored) {
+                }
+            } else {
+                try {
+                    req.deny();
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 

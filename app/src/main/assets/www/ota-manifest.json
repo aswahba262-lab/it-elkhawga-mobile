@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.9.2",
-  "otaBuild": 1902,
-  "minNativeVersionCode": 5,
+  "otaVersion": "1.9.3",
+  "otaBuild": 1903,
+  "minNativeVersionCode": 10,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v1.9.2: دعم أدوار مدير الفرع ومدير المنطقة ومدير المبيعات (كاميرات وبث وصوت وتسجيلات + حضور البصمة للفروع المحددة فقط)",
+  "notes": "الإصدار v1.9.3: إضافة التحدث الصوتي المباشر مع الموظفين عبر الكاميرا (Two-Way Audio) + بكرة تحكم دائرية 360° PTZ بنمط DMSS + إظهار كافة كاميرات الفروع",
   "files": [
     "index.html",
     "app.css",

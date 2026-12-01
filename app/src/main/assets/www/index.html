@@ -271,6 +271,7 @@
     <div id="camModalBottomBar" class="cam-modal-bottom">
       <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm">‹</button>
       <button type="button" id="camModalAudioBtn" class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);">🔇 صوت</button>
+      <button type="button" id="camModalTalkBtn" class="mini-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.52);">🎙️ تحدث</button>
       <button type="button" id="camPlaybackToggleBtn" class="mini-btn" style="color:#EAC089;border-color:rgba(234,192,137,0.45);">⏪ تسجيلات</button>
       <button type="button" id="camResetZoomBtn" class="mini-btn">🔍 1x</button>
       <button type="button" id="camPtzToggleBtn" class="mini-btn">🕹️ PTZ</button>
@@ -286,13 +287,30 @@
       <div id="camPbClipsList" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;"></div>
     </div>
 
-    <div id="camPtzBar" class="ptz-bar" style="display:none;">
-      <button type="button" data-ptz="Up" class="mini-btn">▲</button>
-      <button type="button" data-ptz="Down" class="mini-btn">▼</button>
-      <button type="button" data-ptz="Left" class="mini-btn">◀</button>
-      <button type="button" data-ptz="Right" class="mini-btn">▶</button>
-      <button type="button" data-ptz="ZoomTele" class="mini-btn">＋ تقريب</button>
-      <button type="button" data-ptz="ZoomWide" class="mini-btn">－ تبعيد</button>
+    <div id="camPtzBar" class="ptz-bar mob-dmss-ptz-wrap" style="display:none;">
+      <div class="mob-dmss-wheel" id="mobPtzWheel" dir="ltr">
+        <div class="mob-dmss-ring"></div>
+        <button type="button" class="mob-dmss-dir d-u" data-ptz="Up" aria-label="أعلى">▲</button>
+        <button type="button" class="mob-dmss-dir d-ru" data-ptz="RightUp" aria-label="أعلى يمين">◥</button>
+        <button type="button" class="mob-dmss-dir d-r" data-ptz="Right" aria-label="يمين">▶</button>
+        <button type="button" class="mob-dmss-dir d-rd" data-ptz="RightDown" aria-label="أسفل يمين">◢</button>
+        <button type="button" class="mob-dmss-dir d-d" data-ptz="Down" aria-label="أسفل">▼</button>
+        <button type="button" class="mob-dmss-dir d-ld" data-ptz="LeftDown" aria-label="أسفل يسار">◣</button>
+        <button type="button" class="mob-dmss-dir d-l" data-ptz="Left" aria-label="يسار">◀</button>
+        <button type="button" class="mob-dmss-dir d-lu" data-ptz="LeftUp" aria-label="أعلى يسار">◤</button>
+        <div class="mob-dmss-puck" id="mobPtzPuck">
+          <span class="mob-dmss-puck-dot"></span>
+        </div>
+      </div>
+      <div class="mob-dmss-side">
+        <div id="mobPtzStatusLbl" class="mob-dmss-status">🕹️ بكرة DMSS 360°</div>
+        <div class="mob-dmss-zoom-grid">
+          <button type="button" data-ptz="ZoomTele" class="mini-btn mob-ptz-pill">🔍＋ تقريب</button>
+          <button type="button" data-ptz="ZoomWide" class="mini-btn mob-ptz-pill">🔍－ تبعيد</button>
+          <button type="button" data-ptz="FocusNear" class="mini-btn mob-ptz-pill subtle">🎯＋ تركيز</button>
+          <button type="button" data-ptz="FocusFar" class="mini-btn mob-ptz-pill subtle">🎯－ تركيز</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -339,7 +357,7 @@
       <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div>
           <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
-          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.9.2 (#1902)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.9.3 (#1903)</div>
         </div>
         <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
       </div>

@@ -1181,6 +1181,218 @@
       mBtn.style.color = on ? '#ffffff' : '#34d399';
       if (vBar) vBar.style.display = on ? 'flex' : 'none';
     }
+
+    const tBtn = $('camModalTalkBtn');
+    if (tBtn && camModalState && camModalState.tile) {
+      if (String(currentRole || '').toLowerCase() === 'viewer') {
+        tBtn.style.display = 'none';
+      } else {
+        tBtn.style.display = 'inline-flex';
+        const talking = isMobTalkActive(camModalState.tile.dvrId, camModalState.tile.channel);
+        tBtn.className = 'mini-btn' + (talking ? ' mob-talk-live' : '');
+        tBtn.textContent = talking ? '🎙️ إيقاف التحدث' : '🎙️ تحدث';
+      }
+    }
+
+    const ptzToggle = $('camPtzToggleBtn');
+    if (ptzToggle) {
+      const hidePtz = String(currentRole || '').toLowerCase() === 'viewer' || isMobScopedRole();
+      ptzToggle.style.display = hidePtz ? 'none' : 'inline-flex';
+      if (hidePtz && $('camPtzBar')) $('camPtzBar').style.display = 'none';
+    }
+  }
+
+  // --- Two-Way Audio Talkback on Mobile (Phone Mic -> 8kHz G.711A -> Dahua Speaker) ---
+  let mobTalkTarget = null; // { dvrId, channel, label }
+  let mobTalkEpoch = 0;
+  let mobTalkStream = null;
+  let mobTalkCtx = null;
+  let mobTalkProc = null;
+  let mobTalkBusy = false;
+  let mobTalkQueue = [];
+
+  function isMobTalkActive(dvrId, ch) {
+    return Boolean(mobTalkTarget && mobTalkTarget.dvrId === dvrId && Number(mobTalkTarget.channel) === Number(ch));
+  }
+
+  function encodeMobFloat32ToAlaw8k(float32Arr, inRate) {
+    const sr = Math.max(8000, Number(inRate || 48000) || 48000);
+    const ratio = sr / 8000;
+    const outLen = Math.floor(float32Arr.length / ratio);
+    if (outLen <= 0) return null;
+    const out = new Uint8Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const st = Math.floor(i * ratio);
+      const en = Math.min(float32Arr.length, Math.max(st + 1, Math.floor((i + 1) * ratio)));
+      let sum = 0;
+      for (let j = st; j < en; j++) sum += float32Arr[j];
+      let sample = (sum / (en - st)) * 1.7;
+      if (sample > 1) sample = 1;
+      else if (sample < -1) sample = -1;
+      let pcm = Math.round(sample * 32767);
+      let mask = 0xd5;
+      if (pcm < 0) {
+        pcm = -pcm - 1;
+        mask = 0x55;
+      }
+      if (pcm > 32635) pcm = 32635;
+      let aval;
+      if (pcm >= 256) {
+        let exp = 7;
+        for (let expMask = 0x4000; (pcm & expMask) === 0 && exp > 0; exp--, expMask >>= 1) { /* seg */ }
+        aval = (exp << 4) | ((pcm >> (exp + 3)) & 0x0f);
+      } else {
+        aval = pcm >> 4;
+      }
+      out[i] = (aval ^ mask) & 0xff;
+    }
+    return out;
+  }
+
+  function mobUint8ToB64(u8) {
+    let bin = '';
+    const step = 4096;
+    for (let i = 0; i < u8.length; i += step) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + step)));
+    }
+    return btoa(bin);
+  }
+
+  function stopMobTalk(notifyServer) {
+    const prev = mobTalkTarget;
+    mobTalkEpoch += 1;
+    mobTalkTarget = null;
+    mobTalkQueue = [];
+    mobTalkBusy = false;
+    if (mobTalkProc) {
+      try { mobTalkProc.onaudioprocess = null; mobTalkProc.disconnect(); } catch (_) { }
+      mobTalkProc = null;
+    }
+    if (mobTalkStream) {
+      try { mobTalkStream.getTracks().forEach((tr) => tr.stop()); } catch (_) { }
+      mobTalkStream = null;
+    }
+    if (mobTalkCtx && mobTalkCtx.state !== 'closed') {
+      try { mobTalkCtx.close(); } catch (_) { }
+    }
+    mobTalkCtx = null;
+    syncMobAudioUi();
+    if (notifyServer && prev) {
+      rpc('cctv_action', { action: 'talk_stop', payload: { dvr_id: prev.dvrId } }).catch(() => { });
+    }
+  }
+
+  async function toggleMobTalk(tile) {
+    if (!tile) return;
+    if (String(currentRole || '').toLowerCase() === 'viewer') {
+      toast('صلاحية المشاهد فقط لا تسمح بالتحدث عبر الكاميرات');
+      return;
+    }
+    if (isMobTalkActive(tile.dvrId, tile.channel)) {
+      stopMobTalk(true);
+      toast('🔇 تم إيقاف التحدث عبر الكاميرا');
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      toast('🔒 يرجى تثبيت آخر تحديث APK v1.9.3 لتفعيل صلاحية مايكروفون الهاتف');
+      return;
+    }
+
+    stopMobTalk(true);
+    if (mobAudioTarget) stopMobAudio(true);
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      });
+    } catch (e) {
+      toast('⚠️ يرجى السماح بصلاحية المايكروفون للتطبيق (أو تثبيت تحديث APK v1.9.3)');
+      return;
+    }
+
+    const myEpoch = ++mobTalkEpoch;
+    mobTalkTarget = { dvrId: tile.dvrId, channel: tile.channel, label: tile.dvrName + ' · ' + tile.label };
+    mobTalkStream = stream;
+    syncMobAudioUi();
+
+    try {
+      const stRes = await rpc('cctv_action', {
+        action: 'talk_start',
+        payload: { dvr_id: tile.dvrId, channel: tile.channel },
+      });
+      if (myEpoch !== mobTalkEpoch) return;
+      if (!stRes || !stRes.ok) {
+        stopMobTalk(false);
+        toast((stRes && stRes.error) || 'هذه الكاميرا لا تدعم التحدث الصوتي حالياً');
+        return;
+      }
+    } catch (err) {
+      stopMobTalk(false);
+      toast('تعذر فتح التحدث: ' + (err.message || err));
+      return;
+    }
+
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+      const src = ctx.createMediaStreamSource(stream);
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const zero = ctx.createGain();
+      zero.gain.value = 0;
+      src.connect(proc);
+      proc.connect(zero);
+      zero.connect(ctx.destination);
+      mobTalkCtx = ctx;
+      mobTalkProc = proc;
+
+      const pumpQueue = async () => {
+        if (mobTalkBusy || myEpoch !== mobTalkEpoch || !mobTalkTarget || !mobTalkQueue.length) return;
+        mobTalkBusy = true;
+        while (myEpoch === mobTalkEpoch && mobTalkTarget && mobTalkQueue.length > 0) {
+          let total = 0;
+          for (let i = 0; i < mobTalkQueue.length; i++) total += mobTalkQueue[i].length;
+          const merged = new Uint8Array(total);
+          let off = 0;
+          while (mobTalkQueue.length > 0) {
+            const c = mobTalkQueue.shift();
+            merged.set(c, off);
+            off += c.length;
+          }
+          const r = await rpc('cctv_action', {
+            action: 'talk_chunk',
+            payload: { dvr_id: tile.dvrId, channel: tile.channel, data_b64: mobUint8ToB64(merged), format: 'g711a' },
+          }).catch((e) => ({ ok: false, error: e.message }));
+          if (!r || !r.ok) {
+            if (myEpoch === mobTalkEpoch) {
+              stopMobTalk(false);
+              toast((r && r.error) || 'انقطع اتصال التحدث مع الكاميرا');
+            }
+            break;
+          }
+        }
+        mobTalkBusy = false;
+      };
+
+      proc.onaudioprocess = (ev) => {
+        if (myEpoch !== mobTalkEpoch || !mobTalkTarget || !camModalState) {
+          if (!camModalState) stopMobTalk(true);
+          return;
+        }
+        const alaw = encodeMobFloat32ToAlaw8k(ev.inputBuffer.getChannelData(0), ctx.sampleRate);
+        if (alaw && alaw.length > 0) {
+          mobTalkQueue.push(alaw);
+          if (mobTalkQueue.length > 10) mobTalkQueue.splice(0, mobTalkQueue.length - 6);
+          pumpQueue();
+        }
+      };
+
+      toast('🎙️ المايك مفتوح — تحدث الآن مع الموظفين عبر الكاميرا');
+    } catch (e) {
+      stopMobTalk(true);
+      toast('تعذر تشغيل المايكروفون: ' + (e.message || e));
+    }
   }
 
   function stopMobAudio(notifyServer) {
@@ -1367,6 +1579,9 @@
     const nextEpoch = ((camModalState && camModalState.epoch) || 0) + 1;
     camModalState = { tiles: allTiles, index: safeIdx, tile, hd: wantHd, epoch: nextEpoch, player: null };
 
+    if (mobTalkTarget && !isMobTalkActive(tile.dvrId, tile.channel)) {
+      stopMobTalk(true);
+    }
     if (wasAudioOn && !isMobAudioPlaying(tile.dvrId, tile.channel)) {
       if (tile.hasMic) toggleMobAudio(tile);
       else stopMobAudio(true);
@@ -1404,6 +1619,7 @@
 
   function closeCamModal() {
     if (!camModalState) return;
+    if (mobTalkTarget) stopMobTalk(true);
     if (camModalState.player) {
       try { camModalState.player.stop(); } catch (_) { }
     }
@@ -2384,12 +2600,8 @@
     }
 
     const ptzBtn = target.closest('[data-ptz]');
-    if (ptzBtn && camModalState) {
-      const code = ptzBtn.getAttribute('data-ptz');
-      rpc('cctv_action', {
-        action: 'ptz',
-        payload: { dvr_id: camModalState.tile.dvrId, channel: camModalState.tile.channel, code, speed: 4 },
-      }).catch(() => { });
+    if (ptzBtn) {
+      // Handled by continuous DMSS 360° wheel & hold controller
       return;
     }
 
@@ -2620,7 +2832,11 @@
 
   on('camModalClose', 'click', closeCamModal);
   on('camModalAudioBtn', 'click', () => {
+    if (mobTalkTarget) stopMobTalk(true);
     if (camModalState && camModalState.tile) toggleMobAudio(camModalState.tile);
+  });
+  on('camModalTalkBtn', 'click', () => {
+    if (camModalState && camModalState.tile) toggleMobTalk(camModalState.tile);
   });
   on('camAudioVolSlider', 'input', (ev) => {
     const pct = Number(ev.target.value || 150);
@@ -2659,6 +2875,155 @@
     const b = $('camPtzBar');
     if (b) b.style.display = b.style.display === 'none' ? 'flex' : 'none';
   });
+
+  // Modern DMSS 360° PTZ Circular Wheel + Continuous Hold Controller for Mobile
+  (function initMobDmssPtzWheel() {
+    const bar = $('camPtzBar');
+    const wheel = $('mobPtzWheel');
+    const puck = $('mobPtzPuck');
+    const statusLbl = $('mobPtzStatusLbl');
+    if (!bar || !wheel || !puck) return;
+
+    const LABELS = {
+      Up: 'أعلى ▲',
+      RightUp: 'أعلى يمين ◥',
+      Right: 'يمين ▶',
+      RightDown: 'أسفل يمين ◢',
+      Down: 'أسفل ▼',
+      LeftDown: 'أسفل يسار ◣',
+      Left: 'يسار ◀',
+      LeftUp: 'أعلى يسار ◤',
+      ZoomTele: 'تقريب ＋',
+      ZoomWide: 'تبعيد －',
+      FocusNear: 'تركيز ＋',
+      FocusFar: 'تركيز －',
+    };
+
+    let activeCode = '';
+    let activeSpd = 4;
+    let startedAt = 0;
+    let stopTimer = null;
+    let dragging = false;
+
+    const highlight = (code) => {
+      bar.querySelectorAll('[data-ptz]').forEach((el) => {
+        el.classList.toggle('active', Boolean(code && el.getAttribute('data-ptz') === code));
+      });
+      if (statusLbl) statusLbl.textContent = code ? ('🕹️ ' + (LABELS[code] || code)) : '🕹️ بكرة DMSS 360°';
+    };
+
+    const sendCmd = (state, code, speed) => {
+      if (!camModalState || !camModalState.tile) return;
+      rpc('cctv_action', {
+        action: 'ptz',
+        payload: {
+          dvr_id: camModalState.tile.dvrId,
+          channel: camModalState.tile.channel,
+          code: code || activeCode || 'Up',
+          speed: speed || 4,
+          state,
+        },
+      }).catch(() => { });
+    };
+
+    const startMove = (code, speed) => {
+      if (!code) return;
+      if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; }
+      const spd = Math.max(1, Math.min(8, Number(speed || 5) || 5));
+      if (activeCode === code && Math.abs(activeSpd - spd) <= 1) return;
+      activeCode = code;
+      activeSpd = spd;
+      startedAt = Date.now();
+      highlight(code);
+      sendCmd('start', code, spd);
+    };
+
+    const stopMove = () => {
+      if (!activeCode) { highlight(''); return; }
+      const prevC = activeCode;
+      const prevS = activeSpd;
+      const elapsed = Date.now() - startedAt;
+      activeCode = '';
+      highlight('');
+      if (elapsed < 230) {
+        stopTimer = setTimeout(() => sendCmd('stop', prevC, prevS), 230 - elapsed);
+      } else {
+        sendCmd('stop', prevC, prevS);
+      }
+    };
+
+    const angleToCode = (dx, dy) => {
+      const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const norm = (deg + 360) % 360;
+      if (norm >= 337.5 || norm < 22.5) return 'Right';
+      if (norm >= 22.5 && norm < 67.5) return 'RightDown';
+      if (norm >= 67.5 && norm < 112.5) return 'Down';
+      if (norm >= 112.5 && norm < 157.5) return 'LeftDown';
+      if (norm >= 157.5 && norm < 202.5) return 'Left';
+      if (norm >= 202.5 && norm < 247.5) return 'LeftUp';
+      if (norm >= 247.5 && norm < 292.5) return 'Up';
+      return 'RightUp';
+    };
+
+    const updatePuck = (clientX, clientY) => {
+      const r = wheel.getBoundingClientRect();
+      let dx = clientX - (r.left + r.width / 2);
+      let dy = clientY - (r.top + r.height / 2);
+      const maxR = Math.max(24, (r.width / 2) - 26);
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR && dist > 0) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      puck.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      const cDist = Math.min(dist, maxR);
+      if (cDist < 10) {
+        if (activeCode) stopMove();
+        return;
+      }
+      const code = angleToCode(dx, dy);
+      const spd = Math.max(2, Math.min(8, Math.round((cDist / maxR) * 7) + 1));
+      startMove(code, spd);
+    };
+
+    puck.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragging = true;
+      puck.classList.add('dragging');
+      try { puck.setPointerCapture(e.pointerId); } catch (_) { }
+    });
+    puck.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      updatePuck(e.clientX, e.clientY);
+    });
+    const endPuck = () => {
+      if (!dragging) return;
+      dragging = false;
+      puck.classList.remove('dragging');
+      puck.style.transform = 'translate(0px, 0px)';
+      stopMove();
+    };
+    puck.addEventListener('pointerup', endPuck);
+    puck.addEventListener('pointercancel', endPuck);
+
+    bar.querySelectorAll('[data-ptz]').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        try { btn.setPointerCapture(e.pointerId); } catch (_) { }
+        startMove(btn.getAttribute('data-ptz'), 5);
+      });
+      const release = (e) => {
+        if (e) e.stopPropagation();
+        stopMove();
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
+    });
+  })();
 
   // Mobile Recording Playback Bar inside Camera Theater Modal
   on('camPlaybackToggleBtn', 'click', () => {
@@ -2954,6 +3319,7 @@
   window.__onAppVisibility = function (visible) {
     appVisible = Boolean(visible);
     if (!appVisible) {
+      stopMobTalk(true);
       stopMobAudio(true);
       stopWallStreams();
       if (camModalState && camModalState.player) {
