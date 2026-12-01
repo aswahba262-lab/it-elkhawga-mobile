@@ -1997,35 +1997,35 @@
           const stCls = !d.online ? 'is-offline' : (d.blocked ? 'is-blocked' : 'is-open');
           return (
             `<div class="card mob-sp-devcard ${stCls}">` +
-              `<div class="mob-sp-devtop">` +
-                `<div class="mob-sp-devico">💻</div>` +
-                `<div style="flex:1;min-width:0;">` +
-                  `<div class="dev-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title)}</div>` +
-                  `<div class="dev-meta" style="margin:2px 0 0;">🏢 ${esc(grp)} · <span dir="ltr">${esc(d.ip || '—')}</span></div>` +
-                `</div>` +
-                onlineB +
-              `</div>` +
-              ((ramPct > 0 || diskTot > 0)
-                ? `<div class="mob-sp-bars">` +
-                    `<div class="mob-sp-bar-item"><span>RAM ${ramPct || 0}%</span><div class="mob-sp-track"><i style="width:${Math.min(100, ramPct)}%;background:${ramPct >= 88 ? '#ef4444' : '#34d399'}"></i></div></div>` +
-                    `<div class="mob-sp-bar-item"><span>C: ${diskTot ? (diskFree + 'G حر') : '—'}</span><div class="mob-sp-track"><i style="width:${Math.min(100, diskUsedPct)}%;background:${diskFree < 12 && diskTot ? '#ef4444' : '#EAC089'}"></i></div></div>` +
-                  `</div>`
-                : '') +
-              `<div class="mob-sp-toggles-row">` +
-                `<div class="mob-sp-swwrap">` +
-                  `<span>${d.blocked ? '🔒 النت مقفول' : '🌐 النت مفتوح'}</span>` +
-                  `<button type="button" class="mob-ios-sw ${isOpen ? 'on' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.blocked ? 'unblock' : 'block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
-                `</div>` +
-                `<div class="mob-sp-swwrap">` +
-                  `<span>${d.usb_blocked ? '🔌 USB محمي' : '🔓 USB مفتوح'}</span>` +
-                  `<button type="button" class="mob-ios-sw ${d.usb_blocked ? 'gold' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
-                `</div>` +
-              `</div>` +
-              `<div class="mob-sp-pills-row">` +
-                `<button type="button" class="mob-sp-act" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
-                `<button type="button" class="mob-sp-act" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
-                (rdId ? `<button type="button" class="mob-sp-act gold" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>` : '') +
-              `</div>` +
+            `<div class="mob-sp-devtop">` +
+            `<div class="mob-sp-devico">💻</div>` +
+            `<div style="flex:1;min-width:0;">` +
+            `<div class="dev-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title)}</div>` +
+            `<div class="dev-meta" style="margin:2px 0 0;">🏢 ${esc(grp)} · <span dir="ltr">${esc(d.ip || '—')}</span></div>` +
+            `</div>` +
+            onlineB +
+            `</div>` +
+            ((ramPct > 0 || diskTot > 0)
+              ? `<div class="mob-sp-bars">` +
+              `<div class="mob-sp-bar-item"><span>RAM ${ramPct || 0}%</span><div class="mob-sp-track"><i style="width:${Math.min(100, ramPct)}%;background:${ramPct >= 88 ? '#ef4444' : '#34d399'}"></i></div></div>` +
+              `<div class="mob-sp-bar-item"><span>C: ${diskTot ? (diskFree + 'G حر') : '—'}</span><div class="mob-sp-track"><i style="width:${Math.min(100, diskUsedPct)}%;background:${diskFree < 12 && diskTot ? '#ef4444' : '#EAC089'}"></i></div></div>` +
+              `</div>`
+              : '') +
+            `<div class="mob-sp-toggles-row">` +
+            `<div class="mob-sp-swwrap">` +
+            `<span>${d.blocked ? '🔒 النت مقفول' : '🌐 النت مفتوح'}</span>` +
+            `<button type="button" class="mob-ios-sw ${isOpen ? 'on' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.blocked ? 'unblock' : 'block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
+            `</div>` +
+            `<div class="mob-sp-swwrap">` +
+            `<span>${d.usb_blocked ? '🔌 USB محمي' : '🔓 USB مفتوح'}</span>` +
+            `<button type="button" class="mob-ios-sw ${d.usb_blocked ? 'gold' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
+            `</div>` +
+            `</div>` +
+            `<div class="mob-sp-pills-row">` +
+            `<button type="button" class="mob-sp-act" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
+            `<button type="button" class="mob-sp-act" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
+            (rdId ? `<button type="button" class="mob-sp-act gold" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>` : '') +
+            `</div>` +
             `</div>`
           );
         }
@@ -2449,7 +2449,11 @@
   function syncMobileSkinUi() {
     const isSuper = isMobSuperAdmin();
     const isScoped = isMobScopedRole();
+    const isViewerOrScoped = isScoped || String(currentRole || '').toLowerCase() === 'viewer';
     document.body.classList.toggle('mob-scoped-role', isScoped);
+    if ($('mobDvrAdminBtn')) {
+      $('mobDvrAdminBtn').style.display = isViewerOrScoped ? 'none' : 'inline-flex';
+    }
     const topBtn = $('topSkinBtn');
     const card = $('superSkinCard');
     const lbl = $('superSkinStateLbl');
@@ -3286,8 +3290,224 @@
     btn.textContent = '🔐 تسجيل الدخول';
   });
 
+  // --- Mobile Full Dahua DVR Remote Control Sheet ---
+  async function loadMobDvrAdminState(prefDvrId) {
+    const sel = $('mobDadmBranchSel');
+    const info = $('mobDadmInfoBox');
+    const chList = $('mobDadmChList');
+    if (!sel || !info) return;
+    if (!dvrsList.length) {
+      sel.innerHTML = '<option value="">— لا توجد أجهزة DVR —</option>';
+      info.textContent = '⚠ لا توجد أجهزة DVR مسجلة.';
+      return;
+    }
+    const curId = prefDvrId || sel.value || ((camSelectedBranch !== 'all') ? camSelectedBranch : dvrsList[0].id);
+    sel.innerHTML = dvrsList.map((d) => '<option value="' + esc(d.id) + '">🏢 ' + esc(d.name) + '</option>').join('');
+    sel.value = dvrsList.some((d) => d.id === curId) ? curId : dvrsList[0].id;
+    const dvrId = sel.value;
+    info.innerHTML = '⏳ جاري قراءة إعدادات الوقت، الموديل، وقنوات الـ DVR...';
+    try {
+      const res = await rpc('cctv_action', { action: 'dvr_get_admin_state', payload: { dvr_id: dvrId } });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'تعذر الاتصال بالـ DVR');
+      const sys = res.system || {};
+      const net = res.network || {};
+      const tm = res.time || {};
+      const drift = Number(tm.drift_sec || 0);
+      info.innerHTML =
+        '<div style="color:#34d399;font-weight:800;">🟢 متصل: ' + esc(res.dvr_name) + ' · <span dir="ltr">' + esc(sys.device_model || 'Dahua') + '</span></div>' +
+        '<div>🕒 ساعة الـ DVR: <strong dir="ltr">' + esc(tm.dvr_time || '—') + '</strong> ' +
+        (Math.abs(drift) <= 30 ? '<span style="color:#34d399;">(✓ مضبوط)</span>' : '<span style="color:#fbbf24;">(فرق ' + drift + 'ث)</span>') + '</div>' +
+        '<div>🌐 الشبكة الداخلية: <span dir="ltr">' + esc(net.ip || '—') + '</span> · السعة: ' + (sys.max_channels || 16) + ' قناة</div>';
+
+      const chSel = $('mobDadmCamChSel');
+      if (chSel && Array.isArray(res.channels)) {
+        const freeIp = res.channels.find((c) => c.slot_kind === 'ip_slot' && (!c.remote || !c.remote.enable));
+        chSel.innerHTML = res.channels.map((c) => {
+          const rem = c.remote;
+          const lbl = (rem && rem.enable && rem.address && rem.address !== '192.168.0.0')
+            ? ('IP: ' + rem.address)
+            : (c.slot_kind === 'ip_slot' ? 'خانة IP متاحة' : (c.osd_name || ('CH' + c.channel)));
+          return '<option value="' + c.channel + '">CH ' + c.channel + ' · ' + esc(lbl) + '</option>';
+        }).join('');
+        if (freeIp) chSel.value = String(freeIp.channel);
+      }
+
+      if (chList && Array.isArray(res.channels)) {
+        chList.innerHTML = res.channels.map((c) => {
+          const enc = c.encode || {};
+          const audOn = Boolean(enc.main_audio || enc.sub_audio);
+          const rem = c.remote;
+          const ipTag = (rem && rem.enable && rem.address && rem.address !== '192.168.0.0')
+            ? '<span style="color:#34d399;font-size:10.5px;" dir="ltr">🌐 ' + esc(rem.address) + '</span>'
+            : '<span style="color:#94a3b8;font-size:10.5px;">' + (c.slot_kind === 'ip_slot' ? '➕ IP فارغة' : '🔌 BNC') + '</span>';
+          return (
+            '<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.18);">' +
+              '<div style="min-width:56px;"><strong style="color:#fbbf24;font-size:11.5px;" dir="ltr">CH ' + c.channel + '</strong><br/>' + ipTag + '</div>' +
+              '<input type="text" class="inp inp-sm" data-mob-dadm-osd="' + c.channel + '" value="' + esc(c.osd_name || '') + '" style="flex:1;height:30px;font-size:11.5px;" />' +
+              '<label style="display:inline-flex;align-items:center;gap:3px;font-size:11px;white-space:nowrap;"><input type="checkbox" data-mob-dadm-mic="' + c.channel + '"' + (audOn ? ' checked' : '') + ' />🎙️</label>' +
+              '<button type="button" class="mini-btn" data-mob-dadm-save-ch="' + c.channel + '" style="padding:4px 8px;font-size:11px;">💾</button>' +
+            '</div>'
+          );
+        }).join('');
+      }
+    } catch (err) {
+      info.innerHTML = '<span style="color:#f87171;">⚠ ' + esc(err.message || err) + '</span>';
+      if (chList) chList.innerHTML = '';
+    }
+  }
+
+  on('mobDvrAdminBtn', 'click', () => {
+    if (isMobScopedRole() || String(currentRole || '').toLowerCase() === 'viewer') return;
+    if ($('mobDvrAdminModal')) {
+      $('mobDvrAdminModal').style.display = 'flex';
+      loadMobDvrAdminState();
+    }
+  });
+  on('closeMobDvrAdminBtn', 'click', () => {
+    if ($('mobDvrAdminModal')) $('mobDvrAdminModal').style.display = 'none';
+  });
+  on('mobDadmBranchSel', 'change', () => {
+    loadMobDvrAdminState($('mobDadmBranchSel').value);
+  });
+  on('mobDadmReloadBtn', 'click', () => {
+    loadMobDvrAdminState();
+  });
+  on('mobDadmSyncOneBtn', 'click', async () => {
+    const dvrId = ($('mobDadmBranchSel') && $('mobDadmBranchSel').value) || '';
+    if (!dvrId) return;
+    const btn = $('mobDadmSyncOneBtn');
+    btn.disabled = true;
+    try {
+      const res = await rpc('cctv_action', {
+        action: 'dvr_sync_time',
+        payload: { dvrId, syncAll: false, ntpEnable: true, ntpServer: 'time.google.com' },
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'فشل ضبط الوقت');
+      toast('✅ تمت مطابقة وقت وتاريخ الـ DVR بنجاح');
+      await loadMobDvrAdminState(dvrId);
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  on('mobDadmSyncAllBtn', 'click', async () => {
+    const btn = $('mobDadmSyncAllBtn');
+    btn.disabled = true;
+    try {
+      const res = await rpc('cctv_action', {
+        action: 'dvr_sync_time',
+        payload: { syncAll: true, ntpEnable: true, ntpServer: 'time.google.com' },
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'فشل مزامنة الفروع');
+      toast('⚡ تم ضبط ومزامنة وقت ' + (res.synced_count || 0) + '/' + (res.total_count || 0) + ' فروع بنجاح');
+      await loadMobDvrAdminState();
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  on('mobDadmSaveCamBtn', 'click', async () => {
+    const dvrId = ($('mobDadmBranchSel') && $('mobDadmBranchSel').value) || '';
+    const ip = (($('mobDadmCamIpInp') && $('mobDadmCamIpInp').value) || '').trim();
+    if (!dvrId || !ip) {
+      toast('⚠️ أدخل عنوان IP الداخلي للكاميرا بالفرع');
+      return;
+    }
+    const ch = Number(($('mobDadmCamChSel') && $('mobDadmCamChSel').value) || 9);
+    const proto = ($('mobDadmCamProtoSel') && $('mobDadmCamProtoSel').value) || 'Private';
+    const username = ($('mobDadmCamUserInp') && $('mobDadmCamUserInp').value) || 'admin';
+    const password = ($('mobDadmCamPassInp') && $('mobDadmCamPassInp').value) || '';
+    const osdName = ($('mobDadmCamOsdInp') && $('mobDadmCamOsdInp').value) || '';
+    const btn = $('mobDadmSaveCamBtn');
+    btn.disabled = true;
+    try {
+      const res = await rpc('cctv_action', {
+        action: 'dvr_save_ip_camera',
+        payload: {
+          dvrId,
+          channel: ch,
+          enable: true,
+          ip,
+          protocol: proto,
+          tcpPort: proto === 'Onvif' ? 80 : 37777,
+          httpPort: 80,
+          rtspPort: 554,
+          username,
+          password,
+          osdName,
+          enableAudio: true,
+        },
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'تعذر تسجيل الكاميرا');
+      if (Array.isArray(res.dvrs)) {
+        dvrsList = res.dvrs;
+        renderCameraWall();
+      }
+      if ($('mobDadmCamPassInp')) $('mobDadmCamPassInp').value = '';
+      toast(res.message || '✅ تمت إضافة الكاميرا داخل الـ DVR');
+      await loadMobDvrAdminState(dvrId);
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  on('mobDadmRebootBtn', 'click', async () => {
+    const dvrId = ($('mobDadmBranchSel') && $('mobDadmBranchSel').value) || '';
+    if (!dvrId) return;
+    if (!window.confirm('هل أنت متأكد من إعادة تشغيل جهاز الـ DVR عن بُعد؟')) return;
+    const btn = $('mobDadmRebootBtn');
+    btn.disabled = true;
+    try {
+      const res = await rpc('cctv_action', { action: 'dvr_reboot', payload: { dvr_id: dvrId } });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'تعذر إعادة التشغيل');
+      toast(res.message || '🔄 تم إرسال أمر إعادة التشغيل');
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  document.addEventListener('click', async (ev) => {
+    const t = (ev.target && ev.target.nodeType === 3) ? ev.target.parentElement : ev.target;
+    const chBtn = t && t.closest ? t.closest('[data-mob-dadm-save-ch]') : null;
+    if (!chBtn) return;
+    const ch = Number(chBtn.getAttribute('data-mob-dadm-save-ch') || 1);
+    const dvrId = ($('mobDadmBranchSel') && $('mobDadmBranchSel').value) || '';
+    if (!dvrId) return;
+    const osdEl = document.querySelector('[data-mob-dadm-osd="' + ch + '"]');
+    const micEl = document.querySelector('[data-mob-dadm-mic="' + ch + '"]');
+    chBtn.disabled = true;
+    try {
+      const aud = micEl ? Boolean(micEl.checked) : undefined;
+      const res = await rpc('cctv_action', {
+        action: 'dvr_save_channel_config',
+        payload: {
+          dvrId,
+          channel: ch,
+          osdName: osdEl ? osdEl.value : undefined,
+          mainAudio: aud,
+          subAudio: aud,
+        },
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'تعذر الحفظ');
+      if (Array.isArray(res.dvrs)) dvrsList = res.dvrs;
+      toast('✅ تم حفظ إعدادات الكاميرا ' + ch);
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    } finally {
+      chBtn.disabled = false;
+    }
+  });
+
   // Native Android Hardware Back Button & Visibility Hooks
   window.__handleAndroidBack = function () {
+    if ($('mobDvrAdminModal') && $('mobDvrAdminModal').style.display !== 'none') {
+      $('mobDvrAdminModal').style.display = 'none';
+      return true;
+    }
     if ($('mediaViewerModal').style.display !== 'none') {
       $('mediaViewerModal').style.display = 'none';
       return true;
@@ -3496,9 +3716,9 @@
     box.innerHTML =
       '<div class="mob-sp-radar"><div class="mob-sp-sweep"></div></div>' +
       '<div style="flex:1;min-width:0;">' +
-        '<div style="font-size:11px;font-weight:800;color:#EAC089;letter-spacing:0.04em;" dir="ltr">ELKHAWAGA SPATIAL OS</div>' +
-        '<div style="font-size:15px;font-weight:900;color:#F4FBF9;margin:2px 0 4px;">رادار الشبكة وأمن الفروع</div>' +
-        '<div id="mobSpRadarSummary" style="font-size:12px;color:#98B0A9;font-weight:700;">🛡️ حماية USB والـ DLP والبث المباشر نشطة</div>' +
+      '<div style="font-size:11px;font-weight:800;color:#EAC089;letter-spacing:0.04em;" dir="ltr">ELKHAWAGA SPATIAL OS</div>' +
+      '<div style="font-size:15px;font-weight:900;color:#F4FBF9;margin:2px 0 4px;">رادار الشبكة وأمن الفروع</div>' +
+      '<div id="mobSpRadarSummary" style="font-size:12px;color:#98B0A9;font-weight:700;">🛡️ حماية USB والـ DLP والبث المباشر نشطة</div>' +
       '</div>';
     home.insertBefore(box, home.firstChild);
   }

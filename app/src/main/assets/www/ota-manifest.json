@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.9.3",
-  "otaBuild": 1903,
+  "otaVersion": "1.9.4",
+  "otaBuild": 1904,
   "minNativeVersionCode": 10,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v1.9.3: إضافة التحدث الصوتي المباشر مع الموظفين عبر الكاميرا (Two-Way Audio) + بكرة تحكم دائرية 360° PTZ بنمط DMSS + إظهار كافة كاميرات الفروع",
+  "notes": "الإصدار v1.9.4: إضافة مركز التحكم الكامل بأجهزة الـ DVR عن بُعد (مزامنة الوقت والتاريخ لكل الفروع + إضافة كاميرات IP + تعديل أسماء الشاشة والمايك + إعادة تشغيل الـ DVR)",
   "files": [
     "index.html",
     "app.css",
