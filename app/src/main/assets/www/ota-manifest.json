@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.9.5",
-  "otaBuild": 1905,
+  "otaVersion": "1.9.6",
+  "otaBuild": 1906,
   "minNativeVersionCode": 10,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v1.9.5: توحيد وتسريع جميع الفروع بنمط النزهة (H.264 Main + GOP 1s + 15FPS) + استجابة لحظية لفتح الكاميرات + تحسين وضوح النصوص والأزرار",
+  "notes": "الإصدار v1.9.6: إضافة توقيع وهوية مطور المنظومة م. أحمد وهبة (Eng. Ahmed Wahba) + تسريع الكاميرات بنمط النزهة + مركز التحكم الشامل بالـ DVR",
   "files": [
     "index.html",
     "app.css",

@@ -3704,7 +3704,7 @@
 
     var foot = document.createElement('div');
     foot.className = 'mob-sp-lock-foot mob-spatial-only';
-    foot.innerHTML = '© شركة الخواجة (ELKHAWAGA) · بوابة الإدارة المشفّرة';
+    foot.innerHTML = '© شركة الخواجة (ELKHAWAGA) · تطوير م. أحمد وهبة (<span dir="ltr">Eng. Ahmed Wahba</span>)';
     ls.appendChild(foot);
 
     syncMobileLockClock();
