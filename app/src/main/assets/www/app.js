@@ -3391,6 +3391,23 @@
       btn.disabled = false;
     }
   });
+  on('mobDadmApplyNozhaBtn', 'click', async () => {
+    const btn = $('mobDadmApplyNozhaBtn');
+    btn.disabled = true;
+    try {
+      const res = await rpc('cctv_action', {
+        action: 'dvr_apply_nozha_profile',
+        payload: { applyAll: true },
+      });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'تعذر توحيد الإعدادات');
+      toast(res.message || '⚡ تم توحيد وتسريع الفروع بنمط النزهة بنجاح');
+      await loadMobDvrAdminState();
+    } catch (e) {
+      toast('⚠️ ' + (e.message || e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
   on('mobDadmSyncAllBtn', 'click', async () => {
     const btn = $('mobDadmSyncAllBtn');
     btn.disabled = true;

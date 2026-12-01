@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.9.4",
-  "otaBuild": 1904,
+  "otaVersion": "1.9.5",
+  "otaBuild": 1905,
   "minNativeVersionCode": 10,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v1.9.4: إضافة مركز التحكم الكامل بأجهزة الـ DVR عن بُعد (مزامنة الوقت والتاريخ لكل الفروع + إضافة كاميرات IP + تعديل أسماء الشاشة والمايك + إعادة تشغيل الـ DVR)",
+  "notes": "الإصدار v1.9.5: توحيد وتسريع جميع الفروع بنمط النزهة (H.264 Main + GOP 1s + 15FPS) + استجابة لحظية لفتح الكاميرات + تحسين وضوح النصوص والأزرار",
   "files": [
     "index.html",
     "app.css",
