@@ -271,9 +271,19 @@
     <div id="camModalBottomBar" class="cam-modal-bottom">
       <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm">‹</button>
       <button type="button" id="camModalAudioBtn" class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);">🔇 صوت</button>
+      <button type="button" id="camPlaybackToggleBtn" class="mini-btn" style="color:#EAC089;border-color:rgba(234,192,137,0.45);">⏪ تسجيلات</button>
       <button type="button" id="camResetZoomBtn" class="mini-btn">🔍 1x</button>
       <button type="button" id="camPtzToggleBtn" class="mini-btn">🕹️ PTZ</button>
       <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm">›</button>
+    </div>
+
+    <div id="camPlaybackBar" class="ptz-bar" style="display:none;flex-direction:column;gap:8px;align-items:stretch;">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <input type="date" id="camPbDateInp" class="inp inp-sm" style="flex:1;min-width:130px;height:32px;" />
+        <button type="button" id="camPbSearchBtn" class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#6ee7b7;height:32px;">🔍 عرض المقاطع</button>
+        <button type="button" id="camPbBackLiveBtn" class="mini-btn" style="display:none;border-color:#f87171;color:#fca5a5;height:32px;">🔴 عودة للبث الحي</button>
+      </div>
+      <div id="camPbClipsList" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;"></div>
     </div>
 
     <div id="camPtzBar" class="ptz-bar" style="display:none;">
@@ -329,7 +339,7 @@
       <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div>
           <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
-          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.9.1 (#1901)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.9.2 (#1902)</div>
         </div>
         <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
       </div>

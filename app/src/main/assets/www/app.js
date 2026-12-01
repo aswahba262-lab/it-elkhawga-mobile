@@ -2165,7 +2165,37 @@
   // =========================================================================
   // NAVIGATION & EVENT BINDINGS
   // =========================================================================
+  const MOB_SCOPED_ROLES = new Set(['branch_manager', 'area_manager', 'sales_manager']);
+  const MOB_ROLE_LABELS = {
+    branch_manager: '🏢 مدير فرع',
+    area_manager: '🗺️ مدير منطقة',
+    sales_manager: '📊 مدير مبيعات',
+  };
+
+  function isMobScopedRole(r = currentRole) {
+    return Boolean(authToken) && MOB_SCOPED_ROLES.has(String(r || '').trim().toLowerCase());
+  }
+
+  async function pullMyMobileScope() {
+    if (!activeBaseUrl || !authToken) return;
+    try {
+      const r = await fetch(activeBaseUrl.replace(/\/+$/, '') + '/api/my-scope?t=' + Date.now(), {
+        headers: { Authorization: 'Bearer ' + authToken },
+        cache: 'no-store',
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d && d.ok && d.role) {
+        currentRole = String(d.role).toLowerCase();
+        try { localStorage.setItem('itk_mob_role', currentRole); } catch (_) { }
+      }
+    } catch (_) { }
+  }
+
   function switchMainTab(tab) {
+    if (isMobScopedRole() && tab !== 'cameras' && tab !== 'biometrics') {
+      tab = 'cameras';
+    }
     currentTab = tab;
     document.querySelectorAll('.nav-tab').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-tab') === tab);
@@ -2181,10 +2211,10 @@
       stopWallStreams();
     }
 
-    if (tab === 'devices') loadDevicesAndGroups(true);
-    if (tab === 'alerts') loadAlertsAndArchive(true);
+    if (tab === 'devices' && !isMobScopedRole()) loadDevicesAndGroups(true);
+    if (tab === 'alerts' && !isMobScopedRole()) loadAlertsAndArchive(true);
     if (tab === 'biometrics') loadBiometricsData(true);
-    if (tab === 'home') renderHomeOverview();
+    if (tab === 'home' && !isMobScopedRole()) renderHomeOverview();
   }
 
   // --- Central System Skin (Controlled by Super Admin Only, Synced Across Web & Mobile) ---
@@ -2202,6 +2232,8 @@
 
   function syncMobileSkinUi() {
     const isSuper = isMobSuperAdmin();
+    const isScoped = isMobScopedRole();
+    document.body.classList.toggle('mob-scoped-role', isScoped);
     const topBtn = $('topSkinBtn');
     const card = $('superSkinCard');
     const lbl = $('superSkinStateLbl');
@@ -2216,6 +2248,12 @@
       lbl.textContent = activeUiSkin === 'executive'
         ? 'المظهر الحالي: هوية الخواجة الرسمية ✨'
         : 'المظهر الحالي: الثيم الأصلي الكلاسيكي 🏛️';
+    }
+    const subEl = document.querySelector('.brand-sub');
+    if (subEl) {
+      subEl.textContent = isScoped
+        ? (MOB_ROLE_LABELS[String(currentRole || '').toLowerCase()] || 'متابعة الفروع') + ' · الكاميرات والحضور'
+        : 'الإدارة الذكية والكاميرات المباشرة';
     }
   }
 
@@ -2267,12 +2305,21 @@
   }
 
   async function bootAppAfterLogin() {
+    await pullMyMobileScope();
     $('loginScreen').style.display = 'none';
     $('appShell').style.display = 'flex';
     $('logoutBtn').style.display = 'inline-flex';
     updateConnUi(true);
     syncMobileSkinUi();
     pullCentralSkin();
+
+    if (isMobScopedRole()) {
+      dvrsList = [];
+      switchMainTab('cameras');
+      await loadCamerasConfig(true);
+      loadBiometricsData(true);
+      return;
+    }
 
     // Load Cameras immediately + background prefetch other tabs
     await loadCamerasConfig(true);
@@ -2611,6 +2658,87 @@
   on('camPtzToggleBtn', 'click', () => {
     const b = $('camPtzBar');
     if (b) b.style.display = b.style.display === 'none' ? 'flex' : 'none';
+  });
+
+  // Mobile Recording Playback Bar inside Camera Theater Modal
+  on('camPlaybackToggleBtn', 'click', () => {
+    const pb = $('camPlaybackBar');
+    if (!pb) return;
+    const show = pb.style.display === 'none';
+    pb.style.display = show ? 'flex' : 'none';
+    if (show && $('camPbDateInp') && !$('camPbDateInp').value) {
+      $('camPbDateInp').value = new Date().toISOString().slice(0, 10);
+    }
+  });
+  on('camPbSearchBtn', 'click', async () => {
+    if (!camModalState || !camModalState.tile) return;
+    const dayStr = ($('camPbDateInp') && $('camPbDateInp').value) || new Date().toISOString().slice(0, 10);
+    const listEl = $('camPbClipsList');
+    if (listEl) listEl.innerHTML = '<span style="font-size:11.5px;color:#94a3b8;">⏳ جاري البحث في تسجيلات الهارد...</span>';
+    try {
+      const res = await rpc('cctv_action', {
+        action: 'search_recordings',
+        payload: {
+          dvr_id: camModalState.tile.dvrId,
+          channel: camModalState.tile.channel,
+          start_time: dayStr + ' 00:00:00',
+          end_time: dayStr + ' 23:59:59',
+        },
+      });
+      const items = (res && Array.isArray(res.items)) ? res.items : [];
+      if (!listEl) return;
+      if (!items.length) {
+        listEl.innerHTML = '<span style="font-size:11.5px;color:#fca5a5;">لا توجد تسجيلات محفوظة لهذا اليوم</span>';
+        return;
+      }
+      listEl.innerHTML = items.slice(0, 48).map((it) => {
+        const st = String(it.start_time || it.startTime || '');
+        const et = String(it.end_time || it.endTime || '');
+        const lbl = st.slice(11, 16) + ' ← ' + et.slice(11, 16);
+        return `<button type="button" class="mini-btn" style="white-space:nowrap;flex-shrink:0;" data-mob-clip-st="${esc(st)}" data-mob-clip-et="${esc(et)}">▶ ${esc(lbl)}</button>`;
+      }).join('');
+    } catch (e) {
+      if (listEl) listEl.innerHTML = `<span style="font-size:11.5px;color:#fca5a5;">تعذر البحث: ${esc(e.message || e)}</span>`;
+    }
+  });
+  on('camPbBackLiveBtn', 'click', () => {
+    if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'none';
+    const vid = $('camModalVideo');
+    if (vid) vid.controls = false;
+    if (camModalState) openCamModal(camModalState.tiles, camModalState.index, camModalState.hd);
+  });
+  document.addEventListener('click', (e) => {
+    const t = (e.target && e.target.nodeType === 3) ? e.target.parentElement : e.target;
+    const clipBtn = t && t.closest && t.closest('[data-mob-clip-st]');
+    if (!clipBtn || !camModalState || !camModalState.tile) return;
+    const st = clipBtn.getAttribute('data-mob-clip-st');
+    const et = clipBtn.getAttribute('data-mob-clip-et');
+    if (camModalState.player) {
+      try { camModalState.player.stop(); } catch (_) { }
+      camModalState.player = null;
+    }
+    const qs = new URLSearchParams({
+      dvr_id: String(camModalState.tile.dvrId),
+      channel: String(camModalState.tile.channel),
+      start_time: st,
+      end_time: et,
+    });
+    if (authToken) qs.set('token', authToken);
+    const clipUrl = activeBaseUrl.replace(/\/+$/, '') + '/api/cctv/clip?' + qs.toString();
+    const vid = $('camModalVideo');
+    const img = $('camModalImg');
+    const stEl = $('camModalStatus');
+    if (img) img.style.display = 'none';
+    if (stEl) stEl.style.display = 'none';
+    if (vid) {
+      vid.style.display = 'block';
+      vid.controls = true;
+      vid.muted = false;
+      vid.src = clipUrl;
+      vid.play().catch(() => { });
+    }
+    if ($('camModalSub')) $('camModalSub').textContent = '⏪ تسجيل: ' + st.slice(11, 16) + ' - ' + et.slice(11, 16);
+    if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'inline-flex';
   });
 
   // Touch Pinch-to-Zoom & Swipe on Theater Stage

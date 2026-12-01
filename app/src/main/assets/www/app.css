@@ -36,9 +36,21 @@ html, body {
   user-select: none;
 }
 
-input, textarea, select {
+  input, textarea, select {
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* وضع مدير الفرع / مدير المنطقة / مدير المبيعات على الموبايل (الكاميرات + البصمة فقط) */
+body.mob-scoped-role .nav-tab:not([data-tab="cameras"]):not([data-tab="biometrics"]),
+body.mob-scoped-role #camPtzToggleBtn,
+body.mob-scoped-role #camPtzBar,
+body.mob-scoped-role #topSkinBtn,
+body.mob-scoped-role #superSkinCard {
+  display: none !important;
+}
+body.mob-scoped-role .bottom-nav {
+  justify-content: space-evenly !important;
 }
 
 input, select, textarea {
