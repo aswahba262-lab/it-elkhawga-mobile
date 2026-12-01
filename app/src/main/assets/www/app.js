@@ -365,8 +365,10 @@
     }
 
     const allTiles = getAllCameraTiles();
+    const dotsBar = $('camSwipeDotsBar');
     if (!allTiles.length) {
       $('camPagerWrap').style.display = 'none';
+      if (dotsBar) dotsBar.style.display = 'none';
       grid.className = 'cam-grid cols-1';
       grid.innerHTML = '<div class="empty-state">لا توجد كاميرات متاحة في هذا الفرع حالياً</div>';
       return;
@@ -375,14 +377,24 @@
     const perPage = camCols * camCols;
     const totalPages = Math.max(1, Math.ceil(allTiles.length / perPage));
     if (camPage >= totalPages) camPage = 0;
+    if (camPage < 0) camPage = totalPages - 1;
     const pageTiles = allTiles.slice(camPage * perPage, (camPage + 1) * perPage);
 
     const pager = $('camPagerWrap');
     if (totalPages > 1) {
       pager.style.display = 'inline-flex';
       $('camPageText').textContent = (camPage + 1) + '/' + totalPages;
+      if (dotsBar) {
+        dotsBar.style.display = 'flex';
+        let dotsHtml = '';
+        for (let p = 0; p < totalPages; p++) {
+          dotsHtml += `<button type="button" class="cam-dot-pill ${p === camPage ? 'active' : ''}" data-cam-dot="${p}" aria-label="صفحة ${p + 1}"></button>`;
+        }
+        dotsBar.innerHTML = dotsHtml;
+      }
     } else {
       pager.style.display = 'none';
+      if (dotsBar) dotsBar.style.display = 'none';
     }
 
     grid.innerHTML = pageTiles
@@ -2587,9 +2599,20 @@
       return;
     }
 
+    const dotBtn = target.closest('[data-cam-dot]');
+    if (dotBtn) {
+      const nextP = Number(dotBtn.getAttribute('data-cam-dot') || 0);
+      if (nextP !== camPage) {
+        camPage = nextP;
+        renderCameraWall();
+      }
+      return;
+    }
+
     const micBtn = target.closest('[data-cam-mic]');
     if (micBtn) {
       e.stopPropagation();
+      if (Date.now() - lastCamGridSwipeAt < 360) return;
       const idx = Number(micBtn.getAttribute('data-cam-mic') || 0);
       const t = getAllCameraTiles()[idx];
       if (t) toggleMobAudio(t);
@@ -2598,6 +2621,7 @@
 
     const tileEl = target.closest('[data-open-idx]');
     if (tileEl) {
+      if (Date.now() - lastCamGridSwipeAt < 360) return;
       const idx = Number(tileEl.getAttribute('data-open-idx') || 0);
       openCamModal(getAllCameraTiles(), idx, true);
       return;
@@ -2818,14 +2842,99 @@
     }
   });
 
-  // Camera controls
+  // Camera controls + DMSS Horizontal Touch Swipe Pagination on #camGrid
+  let lastCamGridSwipeAt = 0;
   on('camPrevPage', 'click', () => {
-    if (camPage > 0) { camPage -= 1; renderCameraWall(); }
-  });
-  on('camNextPage', 'click', () => {
-    camPage += 1;
+    const totalPages = Math.max(1, Math.ceil(getAllCameraTiles().length / (camCols * camCols)));
+    if (totalPages <= 1) return;
+    camPage = (camPage - 1 + totalPages) % totalPages;
     renderCameraWall();
   });
+  on('camNextPage', 'click', () => {
+    const totalPages = Math.max(1, Math.ceil(getAllCameraTiles().length / (camCols * camCols)));
+    if (totalPages <= 1) return;
+    camPage = (camPage + 1) % totalPages;
+    renderCameraWall();
+  });
+
+  (function initCamGridTouchSwipe() {
+    const grid = $('camGrid');
+    if (!grid) return;
+    let startX = 0;
+    let startY = 0;
+    let startAt = 0;
+    let swipingHoriz = false;
+
+    grid.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) {
+        swipingHoriz = false;
+        grid.style.transition = '';
+        grid.style.transform = '';
+        return;
+      }
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      startAt = Date.now();
+      swipingHoriz = false;
+      grid.classList.remove('swipe-anim-next', 'swipe-anim-prev');
+      grid.style.transition = 'none';
+    }, { passive: true });
+
+    grid.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+      if (!swipingHoriz) {
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          swipingHoriz = true;
+        } else {
+          return;
+        }
+      }
+      const totalPages = Math.max(1, Math.ceil(getAllCameraTiles().length / (camCols * camCols)));
+      if (totalPages <= 1) return;
+      const damped = Math.max(-75, Math.min(75, dx * 0.35));
+      grid.style.transform = `translate3d(${damped}px, 0, 0)`;
+    }, { passive: true });
+
+    const resetDrag = () => {
+      grid.style.transition = 'transform 0.16s ease-out';
+      grid.style.transform = '';
+    };
+
+    grid.addEventListener('touchend', (e) => {
+      if (!e.changedTouches.length) {
+        resetDrag();
+        return;
+      }
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = Math.abs(e.changedTouches[0].clientY - startY);
+      const dt = Date.now() - startAt;
+      const totalPages = Math.max(1, Math.ceil(getAllCameraTiles().length / (camCols * camCols)));
+      resetDrag();
+
+      const isFlick = Math.abs(dx) > 28 && dt < 240 && Math.abs(dx) > dy * 1.2;
+      const isDrag = Math.abs(dx) > 44 && Math.abs(dx) > dy * 1.15;
+      if (totalPages > 1 && (swipingHoriz || isFlick || isDrag) && (isFlick || isDrag)) {
+        lastCamGridSwipeAt = Date.now();
+        // Match natural RTL & Theater swipe: drag right (dx > 0) or left (dx < 0) cycles smoothly with wrap-around!
+        const goNext = dx > 0;
+        camPage = goNext
+          ? ((camPage + 1) % totalPages)
+          : ((camPage - 1 + totalPages) % totalPages);
+        renderCameraWall();
+        grid.classList.remove('swipe-anim-next', 'swipe-anim-prev');
+        void grid.offsetWidth;
+        grid.classList.add(goNext ? 'swipe-anim-next' : 'swipe-anim-prev');
+      }
+      swipingHoriz = false;
+    }, { passive: true });
+
+    grid.addEventListener('touchcancel', () => {
+      swipingHoriz = false;
+      resetDrag();
+    }, { passive: true });
+  })();
   on('camPlayToggleBtn', 'click', () => {
     camLivePlaying = !camLivePlaying;
     if (!camLivePlaying) stopMobAudio(true);

@@ -1517,3 +1517,46 @@ html[data-ui-skin="executive"] .toast-box {
   text-align: center;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
 }
+
+/* نقاط التنقل والسحب باللمس بين صفحات الكاميرات (DMSS Touch Swipe Pagination) */
+#camGrid {
+  touch-action: pan-y;
+  will-change: transform;
+}
+@keyframes camSlideInNext {
+  from { opacity: 0.55; transform: translate3d(-26px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes camSlideInPrev {
+  from { opacity: 0.55; transform: translate3d(26px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+#camGrid.swipe-anim-next {
+  animation: camSlideInNext 0.19s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#camGrid.swipe-anim-prev {
+  animation: camSlideInPrev 0.19s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cam-swipe-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 10px 4px;
+  user-select: none;
+}
+.cam-dot-pill {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: rgba(148, 184, 173, 0.34);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.cam-dot-pill.active {
+  width: 24px;
+  background: linear-gradient(135deg, #f6cf86, #d99b4e);
+  box-shadow: 0 0 10px rgba(217, 155, 78, 0.5);
+}
