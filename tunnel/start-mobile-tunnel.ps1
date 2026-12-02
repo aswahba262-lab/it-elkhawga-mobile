@@ -7,15 +7,24 @@ $tunnelDir = "C:\IT-ELKHAWGA-Mobile\tunnel"
 $repoDir   = "C:\IT-ELKHAWGA-Mobile"
 New-Item -ItemType Directory -Force -Path $tunnelDir | Out-Null
 
+$serverRootCandidates = @(
+    "C:\IT-ELKHAWGA-Server\blockwebsite",
+    "$env:USERPROFILE\Desktop\blockwebsite",
+    "C:\Users\IT APP\Desktop\blockwebsite"
+)
+$activeServerRoot = ($serverRootCandidates | Where-Object { Test-Path -LiteralPath (Join-Path $_ "relay\server.js") } | Select-Object -First 1)
+if (-not $activeServerRoot) { $activeServerRoot = "C:\IT-ELKHAWGA-Server\blockwebsite" }
+
 # 1. Ensure Relay Server (:8790) is alive first
 try {
     $locChk = Invoke-WebRequest -Uri "http://127.0.0.1:8790/healthz" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
 } catch {
-    $relayCmd = 'cmd.exe /c "c:\Users\IT APP\Desktop\blockwebsite\relay\run-relay.cmd"'
+    $relayDir = Join-Path $activeServerRoot "relay"
+    $relayCmd = "cmd.exe /c `"$relayDir\run-relay.cmd`""
     $stRelay = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
     $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
         CommandLine = $relayCmd
-        CurrentDirectory = "c:\Users\IT APP\Desktop\blockwebsite\relay"
+        CurrentDirectory = $relayDir
         ProcessStartupInformation = $stRelay
     }
     Start-Sleep -Seconds 3
@@ -33,7 +42,7 @@ if (Test-Path 'C:\Program Files\Tailscale\tailscale.exe') {
 }
 
 $cfExe = Join-Path $tunnelDir "cloudflared.exe"
-$srcCf = "c:\Users\IT APP\Desktop\blockwebsite\relay\bin\cloudflared.exe"
+$srcCf = Join-Path $activeServerRoot "relay\bin\cloudflared.exe"
 if (-not (Test-Path -LiteralPath $cfExe) -and (Test-Path -LiteralPath $srcCf)) {
     Copy-Item -LiteralPath $srcCf -Destination $cfExe -Force
 }
@@ -140,8 +149,14 @@ if (-not $ForceRestart -and (Test-Path -LiteralPath $endpointFile)) {
         $cur = Get-Content -LiteralPath $endpointFile -Raw | ConvertFrom-Json
         $cfAlive = @(Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'IT-ELKHAWGA-Mobile' })
         if ($cur.cloudUrl -and ($cfAlive.Count -gt 0 -or $cur.cloudUrl -eq "https://desktop-04jeumk.tail0632e0.ts.net")) {
+            $namedQuickChk = Join-Path $tunnelDir "named-tunnel.json"
+            $wantNamedUrl = $null
+            if (Test-Path -LiteralPath $namedQuickChk) {
+                try { $wantNamedUrl = ((Get-Content -LiteralPath $namedQuickChk -Raw | ConvertFrom-Json).publicUrl).Trim().TrimEnd('/') } catch {}
+            }
+            $needsDomainUpgrade = ($wantNamedUrl -and ($cur.cloudUrl -ne $wantNamedUrl))
             $isTempFallback = ($cur.cloudUrl -eq "https://desktop-04jeumk.tail0632e0.ts.net" -and $cfAlive.Count -eq 0)
-            if (-not $isTempFallback) {
+            if (-not $isTempFallback -and -not $needsDomainUpgrade) {
                 $cmdNow = [string]$cfAlive[0].CommandLine
                 $needsWifiUpgrade = ($wifiIp -and ($cmdNow -notmatch [regex]::Escape("--edge-bind-address $wifiIp")))
                 if (-not $needsWifiUpgrade) {
@@ -179,15 +194,51 @@ if (-not $ethIp) {
 $chosenBindIp = if ($wifiIp) { $wifiIp } else { $ethIp }
 $bindArg = if ($chosenBindIp) { "--edge-bind-address $chosenBindIp " } else { "" }
 
+$namedTunnelFile = Join-Path $tunnelDir "named-tunnel.json"
+$namedCfg = $null
+if (Test-Path -LiteralPath $namedTunnelFile) {
+    try {
+        $parsedNamed = Get-Content -LiteralPath $namedTunnelFile -Raw | ConvertFrom-Json
+        if ($parsedNamed.token -and $parsedNamed.publicUrl) {
+            $namedCfg = $parsedNamed
+        }
+    } catch {}
+}
+
 $cfCooldownFile = Join-Path $tunnelDir "cf-ratelimit-until.txt"
 $cfRateLimited = $false
-if (Test-Path -LiteralPath $cfCooldownFile) {
+if (-not $namedCfg -and (Test-Path -LiteralPath $cfCooldownFile)) {
     $cfUntil = [long]((Get-Content -LiteralPath $cfCooldownFile -Raw -ErrorAction SilentlyContinue) -as [long])
     if ($cfUntil -gt $nowEpochSec) { $cfRateLimited = $true }
 }
 
 $publicUrl = $null
-if (-not $cfRateLimited) {
+if ($namedCfg) {
+    $cleanTok = ([string]$namedCfg.token).Trim()
+    $cleanDom = ([string]$namedCfg.publicUrl).Trim().TrimEnd('/')
+    Write-Host "Starting Permanent Named Cloudflare Tunnel for $cleanDom on $chosenBindIp (QUIC/Auto Zero-Throttle)..."
+    $cmdLine = "`"$cfExe`" tunnel --no-autoupdate --edge-ip-version 4 --protocol auto $bindArg--logfile `"$logFile`" run --token $cleanTok"
+    $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine = $cmdLine
+        CurrentDirectory = $tunnelDir
+        ProcessStartupInformation = $startup
+    }
+    for ($n = 0; $n -lt 18; $n++) {
+        Start-Sleep -Milliseconds 800
+        try {
+            $nChk = Invoke-WebRequest -Uri "$cleanDom/healthz" -UseBasicParsing -TimeoutSec 4 -ErrorAction Stop
+            if ($nChk.StatusCode -eq 200) {
+                $publicUrl = $cleanDom
+                break
+            }
+        } catch {}
+    }
+    if (-not $publicUrl) {
+        $cfStillAlive = @(Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'run --token' })
+        if ($cfStillAlive.Count -gt 0) { $publicUrl = $cleanDom }
+    }
+} elseif (-not $cfRateLimited) {
     # 6. Launch detached via Win32_Process (--edge-ip-version 4 avoids dead ULA IPv6 from 4G Wi-Fi routers!)
     $cmdLine = "`"$cfExe`" tunnel --no-autoupdate --edge-ip-version 4 --protocol http2 $bindArg--url http://127.0.0.1:8790 --logfile `"$logFile`""
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
