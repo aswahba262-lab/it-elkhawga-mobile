@@ -54,11 +54,30 @@ function Test-SourceIpReachability([string]$LocalIp) {
     }
 }
 
-# 3. Smart Dual-WAN Wi-Fi Manager (Orange_968E):
-#    - Auto-reconnects Wi-Fi if Windows WcmSvc dropped it at boot alongside Ethernet!
-#    - Verifies REAL end-to-end HTTPS data (not captive portal / exhausted 4G bundle).
-#    - If the 4G Wi-Fi router has 0 internet data (bundle expired), disconnects it cleanly (and re-checks every 15m)
-#      so its dead IPv6 Router Advertisement DNS (fe80::...) NEVER poisons Windows DNS on the server!
+# 3. Smart Dual-LAN / Dual-WAN Upload Line Detector:
+#    Priority 1: Dedicated Secondary Gigabit LAN Card (any Up Ethernet* adapter NOT on Company 192.168.20.* subnet, e.g. 192.168.1.* Orange router!)
+#    Priority 2: Dedicated Wi-Fi Upload Line (Orange_968E) if Up and passes real HTTPS check
+#    Priority 3: Company Primary Ethernet (192.168.20.164) automatic fallback
+$dedicatedUploadIp = $null
+
+# 3A. Check Secondary Upload LAN Card first (10/100/1000 Gigabit Ethernet connected to Upload Router)
+$secLanAdapters = @(Get-NetAdapter -Name "Ethernet*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+foreach ($lanAdp in $secLanAdapters) {
+    $lanCand = Get-NetIPAddress -InterfaceAlias $lanAdp.Name -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.|192\.168\.20\.)' } |
+        Select-Object -First 1 -ExpandProperty IPAddress
+    if ($lanCand) {
+        if (Test-SourceIpReachability $lanCand) {
+            Write-Host "Detected active Secondary Upload LAN ($($lanAdp.Name) -> $lanCand) with verified internet!"
+            $dedicatedUploadIp = $lanCand
+            break
+        } else {
+            Write-Host "Secondary Upload LAN ($($lanAdp.Name) -> $lanCand) connected to router, waiting for active internet package..."
+        }
+    }
+}
+
+# 3B. If no Secondary Upload LAN is active with internet, check Wi-Fi (if present)
 $wifiCooldownFile = Join-Path $tunnelDir "wifi-noquota-until.txt"
 $nowEpochSec = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $inNoQuotaCooldown = $false
@@ -67,52 +86,53 @@ if (Test-Path -LiteralPath $wifiCooldownFile) {
     if ($untilSec -gt $nowEpochSec) { $inNoQuotaCooldown = $true }
 }
 
-$wifiUp = @(Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
-if ($wifiUp.Count -eq 0 -and (-not $inNoQuotaCooldown -or $ForceRestart)) {
-    $wifiAny = @(Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' })
-    if ($wifiAny.Count -gt 0) {
-        $ifName = $wifiAny[0].Name
-        $profilesRaw = (netsh wlan show profiles interface="$ifName" 2>&1 | Out-String)
-        $savedProfiles = @([regex]::Matches($profilesRaw, 'All User Profile\s*:\s*(.+)') | ForEach-Object { $_.Groups[1].Value.Trim() } | Where-Object { $_ })
-        if ($savedProfiles.Count -eq 0) { $savedProfiles = @("Orange_968E") }
-        foreach ($prof in $savedProfiles) {
-            Write-Host "Wi-Fi ($ifName) is disconnected — auto-connecting to profile '$prof'..."
-            netsh wlan connect name="$prof" ssid="$prof" interface="$ifName" 2>&1 | Out-Null
-            for ($w = 0; $w -lt 14; $w++) {
-                Start-Sleep -Milliseconds 600
-                $chkUp = @(Get-NetAdapter -Name $ifName -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
-                if ($chkUp.Count -gt 0) {
-                    $ipReady = Get-NetIPAddress -InterfaceAlias $ifName -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-                        Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' }
-                    if ($ipReady) {
-                        $wifiUp = $chkUp
-                        break
+if (-not $dedicatedUploadIp) {
+    $wifiUp = @(Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+    if ($wifiUp.Count -eq 0 -and (-not $inNoQuotaCooldown -or $ForceRestart)) {
+        $wifiAny = @(Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' })
+        if ($wifiAny.Count -gt 0) {
+            $ifName = $wifiAny[0].Name
+            $profilesRaw = (netsh wlan show profiles interface="$ifName" 2>&1 | Out-String)
+            $savedProfiles = @([regex]::Matches($profilesRaw, 'All User Profile\s*:\s*(.+)') | ForEach-Object { $_.Groups[1].Value.Trim() } | Where-Object { $_ })
+            if ($savedProfiles.Count -eq 0) { $savedProfiles = @("Orange_968E") }
+            foreach ($prof in $savedProfiles) {
+                Write-Host "Wi-Fi ($ifName) is disconnected — auto-connecting to profile '$prof'..."
+                netsh wlan connect name="$prof" ssid="$prof" interface="$ifName" 2>&1 | Out-Null
+                for ($w = 0; $w -lt 14; $w++) {
+                    Start-Sleep -Milliseconds 600
+                    $chkUp = @(Get-NetAdapter -Name $ifName -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+                    if ($chkUp.Count -gt 0) {
+                        $ipReady = Get-NetIPAddress -InterfaceAlias $ifName -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                            Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' }
+                        if ($ipReady) {
+                            $wifiUp = $chkUp
+                            break
+                        }
                     }
                 }
+                if ($wifiUp.Count -gt 0) { break }
             }
-            if ($wifiUp.Count -gt 0) { break }
+        }
+    }
+
+    if ($wifiUp.Count -gt 0) {
+        $wIfName = $wifiUp[0].Name
+        $cand = Get-NetIPAddress -InterfaceAlias $wIfName -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
+            Select-Object -First 1 -ExpandProperty IPAddress
+        if ($cand -and (Test-SourceIpReachability $cand)) {
+            $dedicatedUploadIp = $cand
+            if (Test-Path -LiteralPath $wifiCooldownFile) { Remove-Item -LiteralPath $wifiCooldownFile -Force -ErrorAction SilentlyContinue }
+        } else {
+            Write-Host "WARNING: Wi-Fi ($wIfName / $cand) has ZERO internet data. Disconnecting for 15m to prevent dead IPv6 DNS blackhole..."
+            netsh wlan disconnect interface="$wIfName" 2>&1 | Out-Null
+            Set-Content -LiteralPath $wifiCooldownFile -Value ([string]($nowEpochSec + 900)) -Encoding ASCII -Force
+            ipconfig /flushdns | Out-Null
+            Start-Sleep -Seconds 1
         }
     }
 }
-
-# Detect dedicated Wi-Fi Upload Line first (if Up AND passes real HTTPS data check)
-$wifiIp = $null
-if ($wifiUp.Count -gt 0) {
-    $wIfName = $wifiUp[0].Name
-    $cand = Get-NetIPAddress -InterfaceAlias $wIfName -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-        Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
-        Select-Object -First 1 -ExpandProperty IPAddress
-    if ($cand -and (Test-SourceIpReachability $cand)) {
-        $wifiIp = $cand
-        if (Test-Path -LiteralPath $wifiCooldownFile) { Remove-Item -LiteralPath $wifiCooldownFile -Force -ErrorAction SilentlyContinue }
-    } else {
-        Write-Host "WARNING: Wi-Fi ($wIfName / $cand) is connected to router but has ZERO internet data (4G bundle exhausted/offline). Disconnecting for 15m to prevent dead IPv6 DNS blackhole..."
-        netsh wlan disconnect interface="$wIfName" 2>&1 | Out-Null
-        Set-Content -LiteralPath $wifiCooldownFile -Value ([string]($nowEpochSec + 900)) -Encoding ASCII -Force
-        ipconfig /flushdns | Out-Null
-        Start-Sleep -Seconds 1
-    }
-}
+$wifiIp = $dedicatedUploadIp
 
 # 4. Check if existing cloudflared tunnel is healthy AND already bound to the preferred Wi-Fi upload line (when Wi-Fi is available)
 if (-not $ForceRestart -and (Test-Path -LiteralPath $endpointFile)) {
@@ -148,8 +168,13 @@ Start-Sleep -Milliseconds 600
 if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }
 
 $ethIp = Get-NetIPAddress -InterfaceAlias "Ethernet*" -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
+    Where-Object { $_.IPAddress -like '192.168.20.*' } |
     Select-Object -First 1 -ExpandProperty IPAddress
+if (-not $ethIp) {
+    $ethIp = Get-NetIPAddress -InterfaceAlias "Ethernet*" -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
+        Select-Object -First 1 -ExpandProperty IPAddress
+}
 
 $chosenBindIp = if ($wifiIp) { $wifiIp } else { $ethIp }
 $bindArg = if ($chosenBindIp) { "--edge-bind-address $chosenBindIp " } else { "" }
