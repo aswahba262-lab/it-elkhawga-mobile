@@ -55,31 +55,7 @@ function Test-SourceIpReachability([string]$LocalIp) {
     }
 }
 
-# 3. Check if existing cloudflared tunnel is genuinely healthy from outside
-if (-not $ForceRestart -and (Test-Path -LiteralPath $endpointFile)) {
-    try {
-        $cur = Get-Content -LiteralPath $endpointFile -Raw | ConvertFrom-Json
-        $cfAlive = Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'IT-ELKHAWGA-Mobile' }
-        if ($cur.cloudUrl -and $cfAlive) {
-            $chk = Invoke-WebRequest -Uri "$($cur.cloudUrl)/healthz" -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
-            if ($chk.StatusCode -eq 200) {
-                Write-Host "Tunnel already healthy: $($cur.cloudUrl)"
-                exit 0
-            }
-        }
-    } catch {}
-}
-
-# 4. Stop any stale cloudflared process launched from this tunnel folder
-Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
-    if ($_.CommandLine -match 'IT-ELKHAWGA-Mobile') {
-        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-    }
-}
-Start-Sleep -Milliseconds 600
-if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }
-
-# 5. Use Wi-Fi IP ONLY if Wi-Fi adapter is Up AND actually reaches the internet; otherwise fall back automatically to Ethernet / OS default route!
+# 3. Detect dedicated Wi-Fi Upload Line first (if Up AND reaches internet)
 $wifiIp = $null
 $wifiUp = Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
 if ($wifiUp) {
@@ -90,6 +66,36 @@ if ($wifiUp) {
         $wifiIp = $cand
     }
 }
+
+# 4. Check if existing cloudflared tunnel is healthy AND already bound to the preferred Wi-Fi upload line (when Wi-Fi is available)
+if (-not $ForceRestart -and (Test-Path -LiteralPath $endpointFile)) {
+    try {
+        $cur = Get-Content -LiteralPath $endpointFile -Raw | ConvertFrom-Json
+        $cfAlive = @(Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'IT-ELKHAWGA-Mobile' })
+        if ($cur.cloudUrl -and $cfAlive.Count -gt 0) {
+            $cmdNow = [string]$cfAlive[0].CommandLine
+            $needsWifiUpgrade = ($wifiIp -and ($cmdNow -notmatch [regex]::Escape("--edge-bind-address $wifiIp")))
+            if (-not $needsWifiUpgrade) {
+                $chk = Invoke-WebRequest -Uri "$($cur.cloudUrl)/healthz" -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
+                if ($chk.StatusCode -eq 200) {
+                    Write-Host "Tunnel already healthy on optimal line: $($cur.cloudUrl)"
+                    exit 0
+                }
+            } else {
+                Write-Host "Wi-Fi upload line ($wifiIp) is back online! Switching tunnel from Ethernet fallback back to Wi-Fi..."
+            }
+        }
+    } catch {}
+}
+
+# 5. Stop any stale cloudflared process launched from this tunnel folder
+Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.CommandLine -match 'IT-ELKHAWGA-Mobile') {
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+}
+Start-Sleep -Milliseconds 600
+if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }
 
 $bindArg = if ($wifiIp) { "--edge-bind-address $wifiIp " } else { "" }
 
