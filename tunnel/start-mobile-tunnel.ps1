@@ -96,7 +96,7 @@ if (-not $dedicatedUploadIp) {
             $savedProfiles = @([regex]::Matches($profilesRaw, 'All User Profile\s*:\s*(.+)') | ForEach-Object { $_.Groups[1].Value.Trim() } | Where-Object { $_ })
             if ($savedProfiles.Count -eq 0) { $savedProfiles = @("Orange_968E") }
             foreach ($prof in $savedProfiles) {
-                Write-Host "Wi-Fi ($ifName) is disconnected — auto-connecting to profile '$prof'..."
+                Write-Host "Wi-Fi ($ifName) is disconnected - auto-connecting to profile '$prof'..."
                 netsh wlan connect name="$prof" ssid="$prof" interface="$ifName" 2>&1 | Out-Null
                 for ($w = 0; $w -lt 14; $w++) {
                     Start-Sleep -Milliseconds 600
