@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$ForceRestart
 )
 
@@ -44,26 +44,73 @@ $logFile      = Join-Path $tunnelDir "tunnel.log"
 function Test-SourceIpReachability([string]$LocalIp) {
     if (-not $LocalIp) { return $false }
     try {
-        $ep = New-Object System.Net.IPEndPoint ([System.Net.IPAddress]::Parse($LocalIp), 0)
-        $client = New-Object System.Net.Sockets.TcpClient($ep)
-        $ar = $client.BeginConnect("1.1.1.1", 443, $null, $null)
-        $ok = $ar.AsyncWaitHandle.WaitOne(1500, $false) -and $client.Connected
-        $client.Close()
-        return [bool]$ok
+        # Real IPv4 HTTPS end-to-end check (prevents false positives from exhausted 4G SIM captive portals & dead ULA IPv6!)
+        $code = (& curl.exe -4 --interface $LocalIp -s -o NUL -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://api.trycloudflare.com" 2>$null)
+        if ($code -and $code -ne "000") { return $true }
+        $code2 = (& curl.exe -4 --interface $LocalIp -s -o NUL -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://cp.cloudflare.com/generate_204" 2>$null)
+        return [bool]($code2 -eq "204" -or $code2 -eq "200")
     } catch {
         return $false
     }
 }
 
-# 3. Detect dedicated Wi-Fi Upload Line first (if Up AND reaches internet)
+# 3. Smart Dual-WAN Wi-Fi Manager (Orange_968E):
+#    - Auto-reconnects Wi-Fi if Windows WcmSvc dropped it at boot alongside Ethernet!
+#    - Verifies REAL end-to-end HTTPS data (not captive portal / exhausted 4G bundle).
+#    - If the 4G Wi-Fi router has 0 internet data (bundle expired), disconnects it cleanly (and re-checks every 15m)
+#      so its dead IPv6 Router Advertisement DNS (fe80::...) NEVER poisons Windows DNS on the server!
+$wifiCooldownFile = Join-Path $tunnelDir "wifi-noquota-until.txt"
+$nowEpochSec = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$inNoQuotaCooldown = $false
+if (Test-Path -LiteralPath $wifiCooldownFile) {
+    $untilSec = [long]((Get-Content -LiteralPath $wifiCooldownFile -Raw -ErrorAction SilentlyContinue) -as [long])
+    if ($untilSec -gt $nowEpochSec) { $inNoQuotaCooldown = $true }
+}
+
+$wifiUp = @(Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+if ($wifiUp.Count -eq 0 -and (-not $inNoQuotaCooldown -or $ForceRestart)) {
+    $wifiAny = @(Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Disabled' })
+    if ($wifiAny.Count -gt 0) {
+        $ifName = $wifiAny[0].Name
+        $profilesRaw = (netsh wlan show profiles interface="$ifName" 2>&1 | Out-String)
+        $savedProfiles = @([regex]::Matches($profilesRaw, 'All User Profile\s*:\s*(.+)') | ForEach-Object { $_.Groups[1].Value.Trim() } | Where-Object { $_ })
+        if ($savedProfiles.Count -eq 0) { $savedProfiles = @("Orange_968E") }
+        foreach ($prof in $savedProfiles) {
+            Write-Host "Wi-Fi ($ifName) is disconnected — auto-connecting to profile '$prof'..."
+            netsh wlan connect name="$prof" ssid="$prof" interface="$ifName" 2>&1 | Out-Null
+            for ($w = 0; $w -lt 14; $w++) {
+                Start-Sleep -Milliseconds 600
+                $chkUp = @(Get-NetAdapter -Name $ifName -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+                if ($chkUp.Count -gt 0) {
+                    $ipReady = Get-NetIPAddress -InterfaceAlias $ifName -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                        Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' }
+                    if ($ipReady) {
+                        $wifiUp = $chkUp
+                        break
+                    }
+                }
+            }
+            if ($wifiUp.Count -gt 0) { break }
+        }
+    }
+}
+
+# Detect dedicated Wi-Fi Upload Line first (if Up AND passes real HTTPS data check)
 $wifiIp = $null
-$wifiUp = Get-NetAdapter -Name "Wi-Fi*" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' }
-if ($wifiUp) {
-    $cand = Get-NetIPAddress -InterfaceAlias $wifiUp[0].Name -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+if ($wifiUp.Count -gt 0) {
+    $wIfName = $wifiUp[0].Name
+    $cand = Get-NetIPAddress -InterfaceAlias $wIfName -AddressFamily IPv4 -ErrorAction SilentlyContinue |
         Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
         Select-Object -First 1 -ExpandProperty IPAddress
     if ($cand -and (Test-SourceIpReachability $cand)) {
         $wifiIp = $cand
+        if (Test-Path -LiteralPath $wifiCooldownFile) { Remove-Item -LiteralPath $wifiCooldownFile -Force -ErrorAction SilentlyContinue }
+    } else {
+        Write-Host "WARNING: Wi-Fi ($wIfName / $cand) is connected to router but has ZERO internet data (4G bundle exhausted/offline). Disconnecting for 15m to prevent dead IPv6 DNS blackhole..."
+        netsh wlan disconnect interface="$wIfName" 2>&1 | Out-Null
+        Set-Content -LiteralPath $wifiCooldownFile -Value ([string]($nowEpochSec + 900)) -Encoding ASCII -Force
+        ipconfig /flushdns | Out-Null
+        Start-Sleep -Seconds 1
     }
 }
 
@@ -72,17 +119,20 @@ if (-not $ForceRestart -and (Test-Path -LiteralPath $endpointFile)) {
     try {
         $cur = Get-Content -LiteralPath $endpointFile -Raw | ConvertFrom-Json
         $cfAlive = @(Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match 'IT-ELKHAWGA-Mobile' })
-        if ($cur.cloudUrl -and $cfAlive.Count -gt 0) {
-            $cmdNow = [string]$cfAlive[0].CommandLine
-            $needsWifiUpgrade = ($wifiIp -and ($cmdNow -notmatch [regex]::Escape("--edge-bind-address $wifiIp")))
-            if (-not $needsWifiUpgrade) {
-                $chk = Invoke-WebRequest -Uri "$($cur.cloudUrl)/healthz" -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
-                if ($chk.StatusCode -eq 200) {
-                    Write-Host "Tunnel already healthy on optimal line: $($cur.cloudUrl)"
-                    exit 0
+        if ($cur.cloudUrl -and ($cfAlive.Count -gt 0 -or $cur.cloudUrl -eq "https://desktop-04jeumk.tail0632e0.ts.net")) {
+            $isTempFallback = ($cur.cloudUrl -eq "https://desktop-04jeumk.tail0632e0.ts.net" -and $cfAlive.Count -eq 0)
+            if (-not $isTempFallback) {
+                $cmdNow = [string]$cfAlive[0].CommandLine
+                $needsWifiUpgrade = ($wifiIp -and ($cmdNow -notmatch [regex]::Escape("--edge-bind-address $wifiIp")))
+                if (-not $needsWifiUpgrade) {
+                    $chk = Invoke-WebRequest -Uri "$($cur.cloudUrl)/healthz" -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
+                    if ($chk.StatusCode -eq 200) {
+                        Write-Host "Tunnel already healthy on optimal line: $($cur.cloudUrl)"
+                        exit 0
+                    }
+                } else {
+                    Write-Host "Wi-Fi upload line ($wifiIp) is back online with real internet! Switching tunnel to Wi-Fi..."
                 }
-            } else {
-                Write-Host "Wi-Fi upload line ($wifiIp) is back online! Switching tunnel from Ethernet fallback back to Wi-Fi..."
             }
         }
     } catch {}
@@ -97,32 +147,63 @@ Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction Si
 Start-Sleep -Milliseconds 600
 if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force -ErrorAction SilentlyContinue }
 
-$bindArg = if ($wifiIp) { "--edge-bind-address $wifiIp " } else { "" }
+$ethIp = Get-NetIPAddress -InterfaceAlias "Ethernet*" -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPAddress -and $_.IPAddress -notmatch '^(169\.254\.|127\.)' } |
+    Select-Object -First 1 -ExpandProperty IPAddress
 
-# 6. Launch detached via Win32_Process so it survives session exit
-$cmdLine = "`"$cfExe`" tunnel --no-autoupdate --protocol http2 $bindArg--url http://127.0.0.1:8790 --logfile `"$logFile`""
-$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
-$null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-    CommandLine = $cmdLine
-    CurrentDirectory = $tunnelDir
-    ProcessStartupInformation = $startup
+$chosenBindIp = if ($wifiIp) { $wifiIp } else { $ethIp }
+$bindArg = if ($chosenBindIp) { "--edge-bind-address $chosenBindIp " } else { "" }
+
+$cfCooldownFile = Join-Path $tunnelDir "cf-ratelimit-until.txt"
+$cfRateLimited = $false
+if (Test-Path -LiteralPath $cfCooldownFile) {
+    $cfUntil = [long]((Get-Content -LiteralPath $cfCooldownFile -Raw -ErrorAction SilentlyContinue) -as [long])
+    if ($cfUntil -gt $nowEpochSec) { $cfRateLimited = $true }
 }
 
 $publicUrl = $null
-for ($i = 0; $i -lt 40; $i++) {
-    Start-Sleep -Milliseconds 750
-    if (Test-Path -LiteralPath $logFile) {
-        $raw = Get-Content -LiteralPath $logFile -Raw -ErrorAction SilentlyContinue
-        if ($raw -match '(https://[a-z0-9-]+\.trycloudflare\.com)') {
-            $publicUrl = $Matches[1]
-            break
+if (-not $cfRateLimited) {
+    # 6. Launch detached via Win32_Process (--edge-ip-version 4 avoids dead ULA IPv6 from 4G Wi-Fi routers!)
+    $cmdLine = "`"$cfExe`" tunnel --no-autoupdate --edge-ip-version 4 --protocol http2 $bindArg--url http://127.0.0.1:8790 --logfile `"$logFile`""
+    $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $null = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine = $cmdLine
+        CurrentDirectory = $tunnelDir
+        ProcessStartupInformation = $startup
+    }
+
+    for ($i = 0; $i -lt 32; $i++) {
+        Start-Sleep -Milliseconds 750
+        if (Test-Path -LiteralPath $logFile) {
+            $raw = Get-Content -LiteralPath $logFile -Raw -ErrorAction SilentlyContinue
+            if ($raw -match '(https://[a-z0-9-]+\.trycloudflare\.com)') {
+                $publicUrl = $Matches[1]
+                if (Test-Path -LiteralPath $cfCooldownFile) { Remove-Item -LiteralPath $cfCooldownFile -Force -ErrorAction SilentlyContinue }
+                break
+            }
+            if ($raw -match '429 Too Many Requests|1015') {
+                Set-Content -LiteralPath $cfCooldownFile -Value ([string]($nowEpochSec + 900)) -Encoding ASCII -Force
+                break
+            }
         }
+    }
+    if (-not $publicUrl) {
+        Set-Content -LiteralPath $cfCooldownFile -Value ([string]($nowEpochSec + 900)) -Encoding ASCII -Force
     }
 }
 
 if (-not $publicUrl) {
-    Write-Host "ERROR: Timed out waiting for trycloudflare URL."
-    exit 1
+    Write-Host "WARN: trycloudflare temporarily rate-limited or unreachable; activating permanent HTTPS Tailscale Funnel URL immediately!"
+    try {
+        $tsChk = Invoke-WebRequest -Uri "https://desktop-04jeumk.tail0632e0.ts.net/healthz" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
+        if ($tsChk.StatusCode -eq 200) {
+            $publicUrl = "https://desktop-04jeumk.tail0632e0.ts.net"
+        }
+    } catch {}
+    if (-not $publicUrl) {
+        Write-Host "ERROR: Both trycloudflare and Tailscale Funnel failed."
+        exit 1
+    }
 }
 
 # Wait up to 8s for Cloudflare DNS/edge registration to respond 200
