@@ -1,6 +1,6 @@
 {
-    "cloudUrl":  "https://tribal-theorem-monitoring-eds.trycloudflare.com",
+    "cloudUrl":  "https://fibre-columbus-mas-south.trycloudflare.com",
     "lanUrl":  "http://192.168.20.164:8790",
     "backupUrl":  "https://desktop-04jeumk.tail0632e0.ts.net",
-    "updatedAt":  1796218703285
+    "updatedAt":  1796218944669
 }
