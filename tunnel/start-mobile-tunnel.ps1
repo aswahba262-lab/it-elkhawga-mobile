@@ -66,7 +66,7 @@ function Test-SourceIpReachability([string]$LocalIp) {
 # 3. Smart Dual-LAN / Dual-WAN Upload Line Detector:
 #    Priority 1: Dedicated Secondary Gigabit LAN Card (any Up Ethernet* adapter NOT on Company 192.168.20.* subnet, e.g. 192.168.1.* Orange router!)
 #    Priority 2: Dedicated Wi-Fi Upload Line (Orange_968E) if Up and passes real HTTPS check
-#    Priority 3: Company Primary Ethernet (192.168.20.164) automatic fallback
+#    Priority 3: Company Primary Ethernet (192.168.20.150) automatic fallback
 $dedicatedUploadIp = $null
 
 # 3A. Check Secondary Upload LAN Card first (10/100/1000 Gigabit Ethernet connected to Upload Router)
@@ -291,9 +291,10 @@ for ($v = 0; $v -lt 8; $v++) {
     Start-Sleep -Seconds 1
 }
 
+$resolvedLanIp = if ($ethIp) { $ethIp } else { "192.168.20.150" }
 $payload = [ordered]@{
     cloudUrl  = $publicUrl
-    lanUrl    = "http://192.168.20.164:8790"
+    lanUrl    = "http://${resolvedLanIp}:8790"
     backupUrl = "https://desktop-04jeumk.tail0632e0.ts.net"
     updatedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 } | ConvertTo-Json

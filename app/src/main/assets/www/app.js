@@ -8,7 +8,7 @@
     };
   }
 
-  const DEFAULT_LAN_URL = 'http://192.168.20.164:8790';
+  let DEFAULT_LAN_URL = localStorage.getItem('itk_mob_lan_url') || 'http://192.168.20.150:8790';
   const DEFAULT_CLOUD_URL = 'https://desktop-04jeumk.tail0632e0.ts.net';
   const LIVE_TUNNEL_JSON_URL = 'https://raw.githubusercontent.com/aswahba262-lab/it-elkhawga-mobile/main/tunnel/live-endpoint.json';
   let cachedCloudflareUrl = localStorage.getItem('itk_mob_cf_url') || '';
@@ -101,6 +101,10 @@
       clearTimeout(tm);
       if (!r.ok) return cachedCloudflareUrl;
       const j = await r.json();
+      if (j && j.lanUrl && String(j.lanUrl).startsWith('http')) {
+        DEFAULT_LAN_URL = String(j.lanUrl).trim().replace(/\/+$/, '');
+        localStorage.setItem('itk_mob_lan_url', DEFAULT_LAN_URL);
+      }
       if (j && j.cloudUrl && String(j.cloudUrl).startsWith('https://')) {
         cachedCloudflareUrl = String(j.cloudUrl).trim().replace(/\/+$/, '');
         localStorage.setItem('itk_mob_cf_url', cachedCloudflareUrl);
