@@ -1,9 +1,9 @@
 {
-  "otaVersion": "1.9.7",
-  "otaBuild": 1907,
+  "otaVersion": "1.9.8",
+  "otaBuild": 1908,
   "minNativeVersionCode": 10,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v1.9.7: إضافة السحب باللمس (Touch Swipe) للتنقل السريع بين صفحات ومجموعات الكاميرات (2×2 / 3×3) مع نقاط الصفحات التفاعلية مثل DMSS",
+  "notes": "الإصدار v1.9.8: دعم الصلاحيات الدقيقة لكل موظف/مدير (كاميرات فقط بدون بصمة، التحكم بالصوت والتسجيلات والتحدث وPTZ وعزل كامل للفروع المستبعدة)",
   "files": [
     "index.html",
     "app.css",

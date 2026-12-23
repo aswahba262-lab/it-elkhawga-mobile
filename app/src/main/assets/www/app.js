@@ -31,6 +31,19 @@
   let authToken = localStorage.getItem('itk_mob_token') || sessionStorage.getItem('itk_mob_token') || '';
   let currentUser = localStorage.getItem('itk_mob_user') || 'admin';
   let currentRole = localStorage.getItem('itk_mob_role') || 'super';
+  let currentScopePerms = {
+    allow_audio: true,
+    allow_playback: true,
+    allow_clip_download: false,
+    allow_talk: false,
+    allow_ptz: false,
+    allow_ai_vms: false,
+    allow_biometrics: false,
+  };
+  try {
+    const savedPerms = JSON.parse(localStorage.getItem('itk_mob_scope_perms') || 'null');
+    if (savedPerms && typeof savedPerms === 'object') currentScopePerms = Object.assign({}, currentScopePerms, savedPerms);
+  } catch (_) { }
   let activeUiSkin = localStorage.getItem('itk_mob_ui_skin') || 'executive';
   document.documentElement.setAttribute('data-ui-skin', activeUiSkin === 'classic' ? 'classic' : 'executive');
 
@@ -249,11 +262,44 @@
     return data.result;
   }
 
-  function saveSession(tok, user, role, remember) {
+  const MOB_SCOPED_ROLES = new Set(['branch_manager', 'area_manager', 'sales_manager']);
+
+  function normalizeMobScopePerms(raw, bioArr) {
+    const o = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const hasExplicit = Object.keys(o).length > 0;
+    const hasBios = Array.isArray(bioArr) && bioArr.length > 0;
+    return {
+      allow_audio: o.allow_audio !== undefined ? Boolean(o.allow_audio) : true,
+      allow_playback: o.allow_playback !== undefined ? Boolean(o.allow_playback) : true,
+      allow_clip_download: Boolean(o.allow_clip_download),
+      allow_talk: Boolean(o.allow_talk),
+      allow_ptz: Boolean(o.allow_ptz),
+      allow_ai_vms: Boolean(o.allow_ai_vms),
+      allow_biometrics: o.allow_biometrics !== undefined
+        ? Boolean(o.allow_biometrics)
+        : (hasExplicit ? false : hasBios),
+    };
+  }
+
+  function saveSession(tok, user, role, remember, scopePerms, allowedBios) {
     authToken = tok || '';
     currentUser = user || 'admin';
     currentRole = role || 'admin';
+    if (MOB_SCOPED_ROLES.has(String(currentRole || '').trim().toLowerCase())) {
+      currentScopePerms = normalizeMobScopePerms(scopePerms || {}, allowedBios || []);
+    } else {
+      currentScopePerms = {
+        allow_audio: true,
+        allow_playback: true,
+        allow_clip_download: true,
+        allow_talk: true,
+        allow_ptz: true,
+        allow_ai_vms: true,
+        allow_biometrics: true,
+      };
+    }
     sessionStorage.setItem('itk_mob_token', authToken);
+    try { localStorage.setItem('itk_mob_scope_perms', JSON.stringify(currentScopePerms)); } catch (_) { }
     if (remember !== false) {
       localStorage.setItem('itk_mob_token', authToken);
       localStorage.setItem('itk_mob_user', currentUser);
@@ -1188,19 +1234,27 @@
       btn.textContent = on ? '🔊 شغّال' : (t.hasMic ? '🎙️ صوت' : '🔇');
     });
 
+    const isScopedNow = isMobScopedRole();
+    const roleLowerNow = String(currentRole || '').toLowerCase();
     const mBtn = $('camModalAudioBtn');
     const vBar = $('camAudioVolBar');
     if (mBtn && camModalState && camModalState.tile) {
-      const on = isMobAudioPlaying(camModalState.tile.dvrId, camModalState.tile.channel);
-      mBtn.textContent = on ? '🔊 كتم الصوت' : '🔇 صوت';
-      mBtn.style.background = on ? 'rgba(16,185,129,0.9)' : '';
-      mBtn.style.color = on ? '#ffffff' : '#34d399';
-      if (vBar) vBar.style.display = on ? 'flex' : 'none';
+      if (isScopedNow && !currentScopePerms.allow_audio) {
+        mBtn.style.display = 'none';
+        if (vBar) vBar.style.display = 'none';
+      } else {
+        mBtn.style.display = 'inline-flex';
+        const on = isMobAudioPlaying(camModalState.tile.dvrId, camModalState.tile.channel);
+        mBtn.textContent = on ? '🔊 كتم الصوت' : '🔇 صوت';
+        mBtn.style.background = on ? 'rgba(16,185,129,0.9)' : '';
+        mBtn.style.color = on ? '#ffffff' : '#34d399';
+        if (vBar) vBar.style.display = on ? 'flex' : 'none';
+      }
     }
 
     const tBtn = $('camModalTalkBtn');
     if (tBtn && camModalState && camModalState.tile) {
-      if (String(currentRole || '').toLowerCase() === 'viewer') {
+      if (roleLowerNow === 'viewer' || (isScopedNow && !currentScopePerms.allow_talk)) {
         tBtn.style.display = 'none';
       } else {
         tBtn.style.display = 'inline-flex';
@@ -1210,9 +1264,16 @@
       }
     }
 
+    const pbBtn = $('camPlaybackToggleBtn');
+    if (pbBtn) {
+      const hidePb = isScopedNow && !currentScopePerms.allow_playback;
+      pbBtn.style.display = hidePb ? 'none' : 'inline-flex';
+      if (hidePb && $('camPlaybackBar')) $('camPlaybackBar').style.display = 'none';
+    }
+
     const ptzToggle = $('camPtzToggleBtn');
     if (ptzToggle) {
-      const hidePtz = String(currentRole || '').toLowerCase() === 'viewer' || isMobScopedRole();
+      const hidePtz = roleLowerNow === 'viewer' || (isScopedNow && !currentScopePerms.allow_ptz);
       ptzToggle.style.display = hidePtz ? 'none' : 'inline-flex';
       if (hidePtz && $('camPtzBar')) $('camPtzBar').style.display = 'none';
     }
@@ -2397,7 +2458,6 @@
   // =========================================================================
   // NAVIGATION & EVENT BINDINGS
   // =========================================================================
-  const MOB_SCOPED_ROLES = new Set(['branch_manager', 'area_manager', 'sales_manager']);
   const MOB_ROLE_LABELS = {
     branch_manager: '🏢 مدير فرع',
     area_manager: '🗺️ مدير منطقة',
@@ -2417,16 +2477,35 @@
       });
       if (!r.ok) return;
       const d = await r.json();
-      if (d && d.ok && d.role) {
-        currentRole = String(d.role).toLowerCase();
-        try { localStorage.setItem('itk_mob_role', currentRole); } catch (_) { }
+      if (d && d.ok) {
+        if (d.role) {
+          currentRole = String(d.role).toLowerCase();
+          try { localStorage.setItem('itk_mob_role', currentRole); } catch (_) { }
+        }
+        if (isMobScopedRole(currentRole)) {
+          currentScopePerms = normalizeMobScopePerms(d.scope_perms || {}, d.allowed_bio_ids || []);
+        } else {
+          currentScopePerms = {
+            allow_audio: true,
+            allow_playback: true,
+            allow_clip_download: true,
+            allow_talk: true,
+            allow_ptz: true,
+            allow_ai_vms: true,
+            allow_biometrics: true,
+          };
+        }
+        try { localStorage.setItem('itk_mob_scope_perms', JSON.stringify(currentScopePerms)); } catch (_) { }
       }
     } catch (_) { }
   }
 
   function switchMainTab(tab) {
-    if (isMobScopedRole() && tab !== 'cameras' && tab !== 'biometrics') {
-      tab = 'cameras';
+    if (isMobScopedRole()) {
+      const allowBio = Boolean(currentScopePerms && currentScopePerms.allow_biometrics);
+      if (tab !== 'cameras' && (tab !== 'biometrics' || !allowBio)) {
+        tab = 'cameras';
+      }
     }
     currentTab = tab;
     document.querySelectorAll('.nav-tab').forEach((b) => {
@@ -2467,6 +2546,11 @@
     const isScoped = isMobScopedRole();
     const isViewerOrScoped = isScoped || String(currentRole || '').toLowerCase() === 'viewer';
     document.body.classList.toggle('mob-scoped-role', isScoped);
+    document.body.classList.toggle('mob-scoped-no-bio', isScoped && !currentScopePerms.allow_biometrics);
+    document.body.classList.toggle('mob-scoped-no-audio', isScoped && !currentScopePerms.allow_audio);
+    document.body.classList.toggle('mob-scoped-no-talk', isScoped && !currentScopePerms.allow_talk);
+    document.body.classList.toggle('mob-scoped-no-playback', isScoped && !currentScopePerms.allow_playback);
+    document.body.classList.toggle('mob-scoped-allow-ptz', isScoped && Boolean(currentScopePerms.allow_ptz));
     if ($('mobDvrAdminBtn')) {
       $('mobDvrAdminBtn').style.display = isViewerOrScoped ? 'none' : 'inline-flex';
     }
@@ -2488,7 +2572,7 @@
     const subEl = document.querySelector('.brand-sub');
     if (subEl) {
       subEl.textContent = isScoped
-        ? (MOB_ROLE_LABELS[String(currentRole || '').toLowerCase()] || 'متابعة الفروع') + ' · الكاميرات والحضور'
+        ? (MOB_ROLE_LABELS[String(currentRole || '').toLowerCase()] || 'متابعة الفروع') + (currentScopePerms.allow_biometrics ? ' · الكاميرات والحضور' : ' · الكاميرات')
         : 'الإدارة الذكية والكاميرات المباشرة';
     }
   }
@@ -2553,7 +2637,9 @@
       dvrsList = [];
       switchMainTab('cameras');
       await loadCamerasConfig(true);
-      loadBiometricsData(true);
+      if (currentScopePerms && currentScopePerms.allow_biometrics) {
+        loadBiometricsData(true);
+      }
       return;
     }
 
@@ -3388,7 +3474,7 @@
       await resolveBestServer();
       const res = await rpc('admin_login', { username, password });
       if (res && res.success && res.token) {
-        saveSession(res.token, res.username || username, res.role || 'admin', remember);
+        saveSession(res.token, res.username || username, res.role || 'admin', remember, res.scope_perms || null, res.allowed_bio_ids || []);
         if (remember) localStorage.setItem('itk_mob_saved_u', username);
         await bootAppAfterLogin();
       } else {

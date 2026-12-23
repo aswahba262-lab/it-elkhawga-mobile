@@ -41,12 +41,22 @@ html, body {
   user-select: text;
 }
 
-/* وضع مدير الفرع / مدير المنطقة / مدير المبيعات على الموبايل (الكاميرات + البصمة فقط) */
+/* وضع مدير الفرع / مدير المنطقة / مدير المبيعات على الموبايل (وفق الصلاحيات الدقيقة لكل حساب) */
 body.mob-scoped-role .nav-tab:not([data-tab="cameras"]):not([data-tab="biometrics"]),
-body.mob-scoped-role #camPtzToggleBtn,
-body.mob-scoped-role #camPtzBar,
+body.mob-scoped-role #mobDvrAdminBtn,
+body.mob-scoped-role:not(.mob-scoped-allow-ptz) #camPtzToggleBtn,
+body.mob-scoped-role:not(.mob-scoped-allow-ptz) #camPtzBar,
+body.mob-scoped-role.mob-scoped-no-bio .nav-tab[data-tab="biometrics"],
+body.mob-scoped-role.mob-scoped-no-audio #camModalAudioBtn,
+body.mob-scoped-role.mob-scoped-no-audio #camAudioVolBar,
+body.mob-scoped-role.mob-scoped-no-talk #camModalTalkBtn,
+body.mob-scoped-role.mob-scoped-no-playback #camPlaybackToggleBtn,
+body.mob-scoped-role.mob-scoped-no-playback #camPlaybackBar,
 body.mob-scoped-role #topSkinBtn,
 body.mob-scoped-role #superSkinCard {
+  display: none !important;
+}
+body.mob-scoped-role.mob-scoped-no-bio .bottom-nav {
   display: none !important;
 }
 body.mob-scoped-role .bottom-nav {
