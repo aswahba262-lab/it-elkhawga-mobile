@@ -7,14 +7,15 @@
   <link rel="stylesheet" href="app.css" />
 </head>
 <body>
-  <!-- شاشة تسجيل الدخول المخصصة للموبايل -->
+  <!-- شاشة تسجيل الدخول التنفيذية المخصصة للموبايل -->
   <div id="loginScreen" class="login-screen">
     <div class="login-card">
+      <button type="button" id="openServerCfgBtn" class="login-gear-btn" title="إعدادات عنوان السيرفر (تلقائي LAN / سحابي)" aria-label="إعدادات السيرفر">⚙️</button>
       <div class="login-brand">
         <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="brand-kicker" dir="ltr">IT ELKHAWAGA MOBILE · v1.9</div>
-          <h1 class="brand-title">منظومة الإدارة المركزية</h1>
+          <div class="brand-kicker" dir="ltr">ELKHAWAGA EXECUTIVE · v2.0</div>
+          <h1 class="brand-title">منظومة المتابعة الذكية</h1>
         </div>
       </div>
 
@@ -24,7 +25,10 @@
         <label class="field-lbl" for="loginUser">اسم المستخدم</label>
         <input type="text" id="loginUser" class="inp" placeholder="أدخل اسم المستخدم" autocomplete="username" required />
 
-        <label class="field-lbl" for="loginPass">كلمة المرور</label>
+        <div class="between-row" style="margin:10px 0 5px;">
+          <label class="field-lbl" for="loginPass" style="margin:0;">كلمة المرور</label>
+          <button type="button" id="loginPassToggleBtn" class="login-eye-btn">👁️ إظهار</button>
+        </div>
         <input type="password" id="loginPass" class="inp" placeholder="أدخل كلمة المرور" autocomplete="current-password" required />
 
         <label class="chk-row">
@@ -34,63 +38,81 @@
 
         <div id="loginError" class="err-box" style="display:none;"></div>
 
-        <button type="submit" id="loginSubmitBtn" class="btn btn-gold btn-block">🔐 تسجيل الدخول</button>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-gold btn-block login-submit-pro">🔐 دخول آمن</button>
       </form>
 
-      <button type="button" id="openServerCfgBtn" class="btn btn-ghost btn-block" style="margin-top:10px;font-size:12.5px;">
-        ⚙️ إعدادات عنوان السيرفر (تلقائي LAN / سحابي)
-      </button>
-
       <div class="mob-dev-credit-pill">
-        ⚡ تصميم وتطوير: <strong>م. أحمد وهبة</strong> · <span dir="ltr">Eng. Ahmed Wahba</span>
+        ⚡ هندسة وتطوير: <strong>م. أحمد وهبة</strong> · <span dir="ltr">Eng. Ahmed Wahba</span>
       </div>
     </div>
   </div>
 
   <!-- التطبيق الرئيسي -->
   <div id="appShell" class="app-shell" style="display:none;">
-    <!-- الشريط العلوي الثابت -->
+    <!-- الشريط العلوي التنفيذي -->
     <header class="topbar">
       <div class="topbar-right">
         <img src="logo.png" alt="Logo" class="topbar-logo" onerror="this.style.display='none'" />
         <div>
-          <div class="topbar-title">IT ELKHAWAGA <span id="topVerBadge" style="font-size:11px;opacity:0.9;font-weight:700;color:#fbbf24;">v1.9.9</span></div>
+          <div class="topbar-title">ELKHAWAGA <span id="topVerBadge" class="ver-gold-pill">v2.0</span></div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span id="activeConnLabel" class="topbar-sub">متصل بالسيرفر</span>
-            <span style="font-size:10px;color:#EAC089;font-weight:800;" dir="ltr">· Eng. Ahmed Wahba</span>
           </div>
         </div>
       </div>
       <div class="topbar-actions">
         <button type="button" id="topSkinBtn" class="icon-pill" title="تبديل المظهر العام (سوبر أدمن)" style="display:none;">🎨</button>
         <button type="button" id="topRefreshBtn" class="icon-pill" title="تحديث">🔄</button>
-        <button type="button" id="topServerBtn" class="icon-pill" title="السيرفر والحساب">⚙️</button>
+        <button type="button" id="topServerBtn" class="icon-pill" title="الحساب والاتصال">⚙️</button>
       </div>
     </header>
 
     <!-- منطقة المحتوى القابلة للتمرير -->
     <main id="mainScroll" class="main-scroll">
-      <!-- 1. قسم الكاميرات الحية -->
+      <!-- 1. قسم الكاميرات الحية (التصميم التنفيذي الذكي) -->
       <section id="tab-cameras" class="tab-view active">
-        <div class="cam-toolbar">
-          <div id="camBranchBar" class="h-pills"></div>
-          <div class="cam-controls-row">
-            <div class="seg-group">
-              <button type="button" class="seg-btn" data-cam-cols="1">1×1</button>
-              <button type="button" class="seg-btn active" data-cam-cols="2">2×2</button>
-              <button type="button" class="seg-btn" data-cam-cols="3">3×3</button>
+        <div class="cam-toolbar exec-cam-toolbar">
+          <div class="exec-cam-toprow">
+            <button type="button" id="camBranchPickerBtn" class="exec-branch-trigger">
+              <span class="ebt-ico">🏢</span>
+              <span id="camBranchPickerLabel" class="ebt-lbl">كل الفروع</span>
+              <span class="ebt-chev">▾</span>
+            </button>
+            <div class="exec-top-tools">
+              <button type="button" id="camSearchToggleBtn" class="mini-btn exec-tool-icon" title="بحث سريع في الكاميرات">🔍</button>
+              <div class="seg-group">
+                <button type="button" class="seg-btn" data-cam-cols="1">1</button>
+                <button type="button" class="seg-btn active" data-cam-cols="2">4</button>
+                <button type="button" class="seg-btn" data-cam-cols="3">9</button>
+              </div>
+              <button type="button" id="camWallFsBtn" class="mini-btn exec-tool-icon" title="ملء الشاشة">⛶</button>
+              <button type="button" id="camPlayToggleBtn" class="mini-btn live-on exec-tool-icon" title="تشغيل/إيقاف البث">⏸</button>
+              <button type="button" id="mobDvrAdminBtn" class="mini-btn exec-dvr-btn" title="التحكم الشامل في جهاز الـ DVR">🎛️</button>
+            </div>
+          </div>
+
+          <div id="camSearchWrap" class="exec-search-wrap" style="display:none;">
+            <input type="search" id="camSearchInp" class="inp inp-sm" placeholder="🔍 ابحث باسم الكاميرا أو الفرع (مثال: كاشير أكتوبر، مدخل حلوان)..." />
+            <button type="button" id="camSearchClearBtn" class="mini-btn">✕</button>
+          </div>
+
+          <div class="exec-zones-row">
+            <div id="camZoneBar" class="h-pills exec-zone-pills">
+              <button type="button" class="zone-chip active" data-zone="all">🌐 الكل</button>
+              <button type="button" class="zone-chip" data-zone="favorites">⭐ المفضلة <span id="mobFavCntBadge" class="zone-cnt" style="display:none;">0</span></button>
+              <button type="button" class="zone-chip" data-zone="cashier">💰 الكاشير</button>
+              <button type="button" class="zone-chip" data-zone="entrance">🚪 المداخل</button>
+              <button type="button" class="zone-chip" data-zone="sales">🛒 الصالات</button>
+              <button type="button" class="zone-chip" data-zone="warehouse">📦 المخازن</button>
+              <button type="button" class="zone-chip" data-zone="audio">🎙️ بصوت</button>
             </div>
             <div id="camPagerWrap" class="cam-pager" style="display:none;">
               <button type="button" id="camPrevPage" class="mini-btn">‹</button>
               <span id="camPageText" class="cam-page-txt">1/1</span>
               <button type="button" id="camNextPage" class="mini-btn">›</button>
             </div>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <button type="button" id="mobDvrAdminBtn" class="mini-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.48);" title="التحكم الشامل في جهاز الـ DVR">🎛️ DVR</button>
-              <button type="button" id="camWallFsBtn" class="mini-btn" title="وضع ملء الشاشة للشبكة">⛶ ملء</button>
-              <button type="button" id="camPlayToggleBtn" class="mini-btn live-on">⏸ إيقاف</button>
-            </div>
           </div>
+          <div id="camBranchBar" class="h-pills" style="display:none;"></div>
         </div>
         <button type="button" id="camExitWallFsBtn" class="wall-fs-exit" style="display:none;">✕ إنهاء ملء الشاشة</button>
         <div id="camGrid" class="cam-grid cols-2"></div>
@@ -225,7 +247,7 @@
         <div class="mob-dev-credit-card">
           <div style="font-size:12px;font-weight:900;color:#F6CF86;">⚡ تصميم وهندسة وتطوير المنظومة</div>
           <div style="font-size:13px;font-weight:900;color:#F8FAFC;margin-top:2px;">م. أحمد وهبة · <span dir="ltr" style="color:#EAC089;">Eng. Ahmed Wahba</span></div>
-          <div style="font-size:10.5px;color:#94A3B8;margin-top:2px;" dir="ltr">IT Department · ELKHAWAGA Enterprise Suite v1.9.6</div>
+          <div style="font-size:10.5px;color:#94A3B8;margin-top:2px;" dir="ltr">IT Department · ELKHAWAGA Executive Suite v2.0.0</div>
         </div>
       </section>
     </main>
@@ -256,16 +278,20 @@
     </nav>
   </div>
 
-  <!-- مشغل المسرح الكامل للكاميرا المكبّرة (يدعم السحب والـ Pinch Zoom) -->
+  <!-- مشغل المسرح السينمائي الكامل للكاميرا المكبّرة (Theater Pro + Auto-Hide HUD + Pinch Zoom + Swipe) -->
   <div id="camModal" class="cam-modal" style="display:none;">
     <div class="cam-modal-top">
-      <button type="button" id="camModalClose" class="icon-pill">✕ رجوع</button>
+      <button type="button" id="camModalClose" class="icon-pill">✕</button>
       <div class="cam-modal-titles">
-        <div id="camModalTitle" class="cam-modal-title">الكاميرا</div>
+        <div class="cam-modal-title-row">
+          <span id="camModalTitle" class="cam-modal-title">الكاميرا</span>
+          <span id="camModalCounter" class="cam-modal-counter">1/1</span>
+        </div>
         <div id="camModalSub" class="cam-modal-sub">Main Stream HD</div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        <button type="button" id="camModalFsBtn" class="mini-btn" title="ملء الشاشة الكامل">⛶ ملء</button>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <button type="button" id="camModalFavBtn" class="mini-btn exec-fav-btn" title="إضافة/إزالة من المفضلة">☆</button>
+        <button type="button" id="camModalFsBtn" class="mini-btn" title="ملء الشاشة الكامل">⛶</button>
         <button type="button" id="camModalHdBtn" class="mini-btn hd-active">HD</button>
       </div>
     </div>
@@ -283,16 +309,23 @@
     </div>
 
     <div id="camModalBottomBar" class="cam-modal-bottom">
-      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm">‹</button>
-      <button type="button" id="camModalAudioBtn" class="mini-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);">🔇 صوت</button>
-      <button type="button" id="camModalTalkBtn" class="mini-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.52);">🎙️ تحدث</button>
-      <button type="button" id="camPlaybackToggleBtn" class="mini-btn" style="color:#EAC089;border-color:rgba(234,192,137,0.45);">⏪ تسجيلات</button>
-      <button type="button" id="camResetZoomBtn" class="mini-btn">🔍 1x</button>
-      <button type="button" id="camPtzToggleBtn" class="mini-btn">🕹️ PTZ</button>
-      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm">›</button>
+      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm theater-nav-arrow">‹</button>
+      <button type="button" id="camModalAudioBtn" class="mini-btn theater-dock-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);">🔇 صوت</button>
+      <button type="button" id="camModalSnapBtn" class="mini-btn theater-dock-btn" style="color:#38bdf8;border-color:rgba(56,189,248,0.42);">📸 لقطة</button>
+      <button type="button" id="camModalTalkBtn" class="mini-btn theater-dock-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.52);">🎙️ تحدث</button>
+      <button type="button" id="camPlaybackToggleBtn" class="mini-btn theater-dock-btn" style="color:#EAC089;border-color:rgba(234,192,137,0.45);">⏪ تسجيل</button>
+      <button type="button" id="camResetZoomBtn" class="mini-btn theater-dock-btn">🔍 1x</button>
+      <button type="button" id="camPtzToggleBtn" class="mini-btn theater-dock-btn">🕹️ PTZ</button>
+      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm theater-nav-arrow">›</button>
     </div>
 
     <div id="camPlaybackBar" class="ptz-bar" style="display:none;flex-direction:column;gap:8px;align-items:stretch;">
+      <div class="pb-presets-row">
+        <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="15m">⏱️ قبل 15 د</button>
+        <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="60m">⏱️ قبل ساعة</button>
+        <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="180m">⏱️ قبل 3 ساعات</button>
+        <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="today">📅 اليوم</button>
+      </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <input type="date" id="camPbDateInp" class="inp inp-sm" style="flex:1;min-width:130px;height:32px;" />
         <button type="button" id="camPbSearchBtn" class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#6ee7b7;height:32px;">🔍 عرض المقاطع</button>
@@ -328,7 +361,20 @@
     </div>
   </div>
 
-  <!-- نافذة عرض الصور (لقطة شاشة جهاز أو صورة تنبيه) -->
+  <!-- القائمة السفلية التنفيذية لاختيار الفرع بضغطة واحدة -->
+  <div id="branchPickerModal" class="sheet-backdrop" style="display:none;">
+    <div class="sheet-card exec-branch-sheet">
+      <div class="sheet-grabber"></div>
+      <div class="between-row" style="margin-bottom:10px;">
+        <strong style="font-size:15px;color:#f6cf86;">🏢 اختر الفرع للمتابعة</strong>
+        <button type="button" id="closeBranchSheetBtn" class="mini-btn">✕</button>
+      </div>
+      <input type="search" id="branchSheetSearchInp" class="inp inp-sm" placeholder="🔍 ابحث باسم الفرع..." style="margin-bottom:10px;" />
+      <div id="branchSheetList" class="branch-sheet-grid"></div>
+    </div>
+  </div>
+
+  <!-- نافذة عرض الصور (لقطة شاشة جهاز أو لقطة كاميرا أو تنبيه) -->
   <div id="mediaViewerModal" class="sheet-backdrop" style="display:none;">
     <div class="sheet-card">
       <div class="between-row" style="margin-bottom:10px;">
@@ -371,7 +417,7 @@
       <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div>
           <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
-          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v1.9.8 (#1908)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v2.0.0 (#2000)</div>
         </div>
         <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
       </div>

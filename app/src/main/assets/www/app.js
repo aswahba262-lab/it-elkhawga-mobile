@@ -53,6 +53,10 @@
   // Data caches
   let dvrsList = [];
   let camSelectedBranch = 'all';
+  let camActiveZone = 'all'; // 'all' | 'favorites' | 'cashier' | 'entrance' | 'sales' | 'warehouse' | 'audio'
+  let camSearchQuery = '';
+  let mobFavorites = new Set(); // `${dvrId}:${ch}`
+  let theaterHudTimer = null;
   let camCols = 2; // 2x2 default for mobile
   let camPage = 0;
   let camLivePlaying = true;
@@ -327,10 +331,103 @@
   }
 
   // =========================================================================
-  // 1. LIVE CAMERAS ENGINE (1-Socket fMP4/MSE + Touch Theater Modal)
+  // 1. LIVE CAMERAS ENGINE (1-Socket fMP4/MSE + Touch Theater Pro + Smart Zones)
   // =========================================================================
+  function getMobFavStorageKey() {
+    return 'itk_mob_favs_' + String(currentUser || 'admin').trim().toLowerCase();
+  }
+
+  function updateMobFavCountBadge() {
+    const b = $('mobFavCntBadge');
+    if (!b) return;
+    const cnt = mobFavorites.size;
+    b.textContent = String(cnt);
+    b.style.display = cnt > 0 ? 'inline-flex' : 'none';
+  }
+
+  function loadLocalMobFavorites() {
+    mobFavorites = new Set();
+    try {
+      const arr = JSON.parse(localStorage.getItem(getMobFavStorageKey()) || '[]');
+      if (Array.isArray(arr)) {
+        arr.forEach((k) => { if (k && typeof k === 'string') mobFavorites.add(k); });
+      }
+    } catch (_) { }
+    updateMobFavCountBadge();
+  }
+
+  function saveLocalMobFavorites() {
+    try {
+      localStorage.setItem(getMobFavStorageKey(), JSON.stringify(Array.from(mobFavorites)));
+    } catch (_) { }
+    updateMobFavCountBadge();
+  }
+
+  async function syncMobFavoritesFromServer() {
+    loadLocalMobFavorites();
+    try {
+      const res = await rpc('cctv_action', { action: 'get_settings', payload: {} });
+      const srvFavs = res && res.settings && Array.isArray(res.settings.favorites) ? res.settings.favorites : null;
+      if (srvFavs && srvFavs.length) {
+        let changed = false;
+        srvFavs.forEach((f) => {
+          const k = typeof f === 'string'
+            ? f
+            : (f && f.dvr_id && f.channel ? (String(f.dvr_id) + ':' + Number(f.channel)) : '');
+          if (k && !mobFavorites.has(k)) {
+            mobFavorites.add(k);
+            changed = true;
+          }
+        });
+        if (changed) saveLocalMobFavorites();
+      }
+    } catch (_) { }
+  }
+
+  function isMobFavorite(dvrId, ch) {
+    return mobFavorites.has(String(dvrId) + ':' + Number(ch));
+  }
+
+  function toggleMobFavorite(dvrId, ch, label) {
+    const key = String(dvrId) + ':' + Number(ch);
+    const added = !mobFavorites.has(key);
+    if (added) mobFavorites.add(key);
+    else mobFavorites.delete(key);
+    saveLocalMobFavorites();
+    toast(added ? ('⭐ تمت إضافة «' + (label || ('كاميرا ' + ch)) + '» للمفضلة') : 'تمت الإزالة من المفضلة');
+
+    // Sync to server per-user favorites in background (non-blocking)
+    const favPayload = Array.from(mobFavorites).map((k) => {
+      const p = k.lastIndexOf(':');
+      return p > 0 ? { dvr_id: k.slice(0, p), channel: Number(k.slice(p + 1)) || 1 } : null;
+    }).filter(Boolean);
+    rpc('cctv_action', { action: 'save_favorites', payload: { favorites: favPayload } }).catch(() => { });
+
+    document.querySelectorAll('[data-cam-fav="' + key + '"]').forEach((el) => {
+      el.classList.toggle('is-fav', added);
+      el.textContent = added ? '★' : '☆';
+    });
+    if ($('camModalFavBtn') && camModalState && camModalState.tile && camModalState.tile.key === key) {
+      $('camModalFavBtn').classList.toggle('is-fav', added);
+      $('camModalFavBtn').textContent = added ? '★' : '☆';
+    }
+    if (camActiveZone === 'favorites') {
+      renderCameraWall();
+    }
+  }
+
+  function classifyMobCamZone(tile) {
+    const txt = String((tile && tile.label) || '') + ' ' + String((tile && tile.dvrName) || '');
+    if (/كاشير|خزن|صراف|حساب|cash|pos|safe|till/i.test(txt)) return 'cashier';
+    if (/مدخل|باب|بواب|دخول|استقبال|ريسبشن|واجه|entrance|door|gate|lobby|reception/i.test(txt)) return 'entrance';
+    if (/صال|معرض|مبيع|عرض|قماش|ستائر|سيلز|showroom|sales|hall|floor/i.test(txt)) return 'sales';
+    if (/مخزن|مستودع|مصنع|ورشة|تحميل|بضاع|warehouse|storage|factory|stock/i.test(txt)) return 'warehouse';
+    return 'other';
+  }
+
   function getAllCameraTiles() {
     const out = [];
+    const q = String(camSearchQuery || '').trim().toLowerCase();
     for (const dvr of dvrsList) {
       if (dvr.enabled === false) continue;
       if (camSelectedBranch !== 'all' && dvr.id !== camSelectedBranch) continue;
@@ -346,15 +443,26 @@
         if (ns && ns > Date.now()) continue;
         const customName = names[String(ch)] || names[ch] || '';
         const audArr = Array.isArray(dvr.audio_channels) ? dvr.audio_channels.map(Number) : [];
-        out.push({
+        const tileObj = {
           key,
           dvrId: dvr.id,
           dvrName: dvr.name || 'فرع',
           dvr,
           channel: ch,
           hasMic: audArr.includes(ch),
+          isFav: mobFavorites.has(key),
           label: customName ? customName : ('كاميرا ' + ch),
-        });
+        };
+        if (camActiveZone === 'favorites' && !tileObj.isFav) continue;
+        if (camActiveZone === 'audio' && !tileObj.hasMic) continue;
+        if (camActiveZone !== 'all' && camActiveZone !== 'favorites' && camActiveZone !== 'audio') {
+          if (classifyMobCamZone(tileObj) !== camActiveZone) continue;
+        }
+        if (q) {
+          const hay = (tileObj.dvrName + ' ' + tileObj.label + ' كاميرا ' + ch + ' ch' + ch).toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+        out.push(tileObj);
       }
     }
     return out;
@@ -373,10 +481,78 @@
     }
   }
 
+  function renderBranchSheetList() {
+    const listEl = $('branchSheetList');
+    if (!listEl) return;
+    const enabledDvrs = dvrsList.filter((d) => d.enabled !== false);
+    const q = String(($('branchSheetSearchInp') && $('branchSheetSearchInp').value) || '').trim().toLowerCase();
+    const filtered = q ? enabledDvrs.filter((d) => String(d.name || '').toLowerCase().includes(q)) : enabledDvrs;
+    const totalCams = enabledDvrs.reduce((acc, d) => acc + Math.max(1, Number(d.channels_count || d.channels || 8)), 0);
+
+    const cards = [];
+    if (!q) {
+      cards.push(
+        `<button type="button" class="branch-sheet-card hero-span ${camSelectedBranch === 'all' && camActiveZone !== 'favorites' ? 'active' : ''}" data-sheet-br="all">` +
+        `<div class="bsc-name">🏢 كل الفروع (${enabledDvrs.length} فرع)</div>` +
+        `<div class="bsc-meta">${totalCams} كاميرا</div>` +
+        `</button>`
+      );
+      if (mobFavorites.size > 0) {
+        cards.push(
+          `<button type="button" class="branch-sheet-card hero-span ${camActiveZone === 'favorites' ? 'active' : ''}" data-sheet-fav="1">` +
+          `<div class="bsc-name">⭐ مفضلاتي السريعة</div>` +
+          `<div class="bsc-meta">${mobFavorites.size} كاميرات مختارة</div>` +
+          `</button>`
+        );
+      }
+    }
+    for (const d of filtered) {
+      const chCnt = Math.max(1, Number(d.channels_count || d.channels || 8));
+      const audCnt = Array.isArray(d.audio_channels) ? d.audio_channels.length : 0;
+      const isOnline = Boolean(d.router_direct_online || d.autoregister_online || d.connection_mode === 'direct');
+      const actCls = camSelectedBranch === d.id ? 'active' : '';
+      cards.push(
+        `<button type="button" class="branch-sheet-card ${actCls}" data-sheet-br="${esc(d.id)}">` +
+        `<div class="bsc-name"><span class="bsc-dot ${isOnline ? '' : 'amber'}"></span><span>${esc(d.name)}</span></div>` +
+        `<div class="bsc-meta"><span>🎥 ${chCnt}</span>${audCnt > 0 ? `<span>· 🎙️ ${audCnt}</span>` : ''}</div>` +
+        `</button>`
+      );
+    }
+    if (!cards.length) {
+      listEl.innerHTML = '<div class="empty-state" style="grid-column:span 2;padding:18px;">لا يوجد فرع مطابق للبحث</div>';
+      return;
+    }
+    listEl.innerHTML = cards.join('');
+  }
+
+  function openBranchSheet() {
+    if ($('branchSheetSearchInp')) $('branchSheetSearchInp').value = '';
+    renderBranchSheetList();
+    if ($('branchPickerModal')) $('branchPickerModal').style.display = 'flex';
+  }
+
+  function closeBranchSheet() {
+    if ($('branchPickerModal')) $('branchPickerModal').style.display = 'none';
+  }
+
   function renderCamBranchBar() {
+    const enabledDvrs = dvrsList.filter((d) => d.enabled !== false);
+    const pickerLbl = $('camBranchPickerLabel');
+    if (pickerLbl) {
+      if (camSelectedBranch === 'all') {
+        pickerLbl.textContent = 'كل الفروع (' + enabledDvrs.length + ')';
+      } else {
+        const sel = enabledDvrs.find((d) => d.id === camSelectedBranch);
+        pickerLbl.textContent = sel ? (sel.name + ' · ' + Number(sel.channels_count || sel.channels || 8) + ' كاميرا') : 'كل الفروع';
+      }
+    }
+    document.querySelectorAll('#camZoneBar [data-zone]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-zone') === camActiveZone);
+    });
+    updateMobFavCountBadge();
+
     const bar = $('camBranchBar');
     if (!bar) return;
-    const enabledDvrs = dvrsList.filter((d) => d.enabled !== false);
     const pills = [
       `<button type="button" class="branch-pill ${camSelectedBranch === 'all' ? 'active' : ''}" data-br="all">🏢 كل الفروع (${enabledDvrs.length})</button>`,
     ];
@@ -410,7 +586,7 @@
 
     const playBtn = $('camPlayToggleBtn');
     if (playBtn) {
-      playBtn.textContent = camLivePlaying ? '⏸ إيقاف' : '▶ تشغيل';
+      playBtn.textContent = camLivePlaying ? '⏸' : '▶';
       playBtn.classList.toggle('live-on', camLivePlaying);
     }
 
@@ -420,7 +596,12 @@
       $('camPagerWrap').style.display = 'none';
       if (dotsBar) dotsBar.style.display = 'none';
       grid.className = 'cam-grid cols-1';
-      grid.innerHTML = '<div class="empty-state">لا توجد كاميرات متاحة في هذا الفرع حالياً</div>';
+      const emptyMsg = camActiveZone === 'favorites'
+        ? '⭐ لا توجد كاميرات في المفضلة بعد — اضغط على أيقونة النجمة ☆ على أي كاميرا لحفظها هنا'
+        : (camSearchQuery
+          ? '🔍 لا توجد كاميرات مطابقة للبحث «' + esc(camSearchQuery) + '»'
+          : 'لا توجد كاميرات متاحة في هذا التصنيف حالياً');
+      grid.innerHTML = '<div class="empty-state">' + emptyMsg + '</div>';
       return;
     }
 
@@ -453,15 +634,18 @@
         const fullIdx = camPage * perPage + idx;
         const shortTitle = camSelectedBranch === 'all' ? (t.dvrName + ' · ' + t.label) : t.label;
         const audOn = isMobAudioPlaying(t.dvrId, t.channel);
-        const micCls = audOn ? 'playing' : (t.hasMic ? 'has-mic' : '');
-        const micTxt = audOn ? '🔊 شغّال' : (t.hasMic ? '🎙️ صوت' : '🔇');
+        const favOn = isMobFavorite(t.dvrId, t.channel);
+        const showMicBtn = audOn || t.hasMic;
+        const micCls = audOn ? 'playing' : 'has-mic';
+        const micTxt = audOn ? '🔊' : '🎙️';
         return (
           `<div class="cam-tile" data-open-idx="${fullIdx}">` +
           `<canvas id="${domId}_cvs" style="display:none;"></canvas>` +
           `<video id="${domId}_vid" muted playsinline autoplay style="display:none;"></video>` +
           `<img id="${domId}_img" alt="" style="display:none;" />` +
-          `<button type="button" class="cam-tile-mic ${micCls}" data-cam-mic="${fullIdx}">${micTxt}</button>` +
-          `<div id="${domId}_msg" class="cam-tile-msg">${camLivePlaying ? '⚡ جاري الاتصال...' : '⏸ البث متوقف مؤقتاً'}</div>` +
+          `<button type="button" class="cam-tile-fav ${favOn ? 'is-fav' : ''}" data-cam-fav="${esc(t.key)}" data-cam-fav-lbl="${esc(shortTitle)}" title="مفضلة">${favOn ? '★' : '☆'}</button>` +
+          (showMicBtn ? `<button type="button" class="cam-tile-mic ${micCls}" data-cam-mic="${fullIdx}">${micTxt}</button>` : '') +
+          `<div id="${domId}_msg" class="cam-tile-msg">${camLivePlaying ? '⚡ جاري التحميل...' : '⏸ متوقف مؤقتاً'}</div>` +
           `<div class="cam-tile-label"><span id="${domId}_dot" class="cam-dot"></span><span>${esc(shortTitle)}</span></div>` +
           `</div>`
         );
@@ -1230,8 +1414,8 @@
       const t = allT[idx];
       if (!t) return;
       const on = isMobAudioPlaying(t.dvrId, t.channel);
-      btn.className = 'cam-tile-mic ' + (on ? 'playing' : (t.hasMic ? 'has-mic' : ''));
-      btn.textContent = on ? '🔊 شغّال' : (t.hasMic ? '🎙️ صوت' : '🔇');
+      btn.className = 'cam-tile-mic ' + (on ? 'playing' : 'has-mic');
+      btn.textContent = on ? '🔊' : '🎙️';
     });
 
     const isScopedNow = isMobScopedRole();
@@ -1639,6 +1823,109 @@
     return '';
   }
 
+  function isTheaterPanelOpen() {
+    const ptzOpen = $('camPtzBar') && $('camPtzBar').style.display !== 'none';
+    const pbOpen = $('camPlaybackBar') && $('camPlaybackBar').style.display !== 'none';
+    const volOpen = $('camAudioVolBar') && $('camAudioVolBar').style.display !== 'none';
+    return Boolean(ptzOpen || pbOpen || volOpen || mobTalkTarget);
+  }
+
+  function scheduleTheaterHudAutoHide() {
+    if (theaterHudTimer) clearTimeout(theaterHudTimer);
+    theaterHudTimer = setTimeout(() => {
+      const m = $('camModal');
+      if (!m || !camModalState || isTheaterPanelOpen()) return;
+      m.classList.add('hud-hidden');
+    }, 3600);
+  }
+
+  function showTheaterHud(keepOpen) {
+    const m = $('camModal');
+    if (m) m.classList.remove('hud-hidden');
+    if (theaterHudTimer) clearTimeout(theaterHudTimer);
+    if (!keepOpen && camModalState) scheduleTheaterHudAutoHide();
+  }
+
+  function toggleTheaterHud() {
+    const m = $('camModal');
+    if (!m) return;
+    if (m.classList.contains('hud-hidden') || m.classList.contains('immersive')) {
+      m.classList.remove('hud-hidden');
+      m.classList.remove('immersive');
+      scheduleTheaterHudAutoHide();
+    } else if (!isTheaterPanelOpen()) {
+      m.classList.add('hud-hidden');
+      if (theaterHudTimer) clearTimeout(theaterHudTimer);
+    }
+  }
+
+  async function captureTheaterSnapshotNow() {
+    if (!camModalState || !camModalState.tile) return;
+    const tile = camModalState.tile;
+    const mv = $('camModalVideo');
+    const mi = $('camModalImg');
+    let srcW = 0;
+    let srcH = 0;
+    let drawEl = null;
+    if (mv && mv.style.display !== 'none' && mv.videoWidth > 0) {
+      drawEl = mv;
+      srcW = mv.videoWidth;
+      srcH = mv.videoHeight;
+    } else if (mi && mi.style.display !== 'none' && mi.naturalWidth > 0) {
+      drawEl = mi;
+      srcW = mi.naturalWidth;
+      srcH = mi.naturalHeight;
+    }
+    if (!drawEl) {
+      toast('⏳ انتظر ظهور صورة الكاميرا أولاً');
+      return;
+    }
+    try {
+      const c = document.createElement('canvas');
+      c.width = srcW;
+      c.height = srcH;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(drawEl, 0, 0, srcW, srcH);
+      // Clean subtle executive watermark bar at bottom
+      const barH = Math.max(26, Math.round(srcH * 0.055));
+      ctx.fillStyle = 'rgba(4, 9, 18, 0.72)';
+      ctx.fillRect(0, srcH - barH, srcW, barH);
+      ctx.fillStyle = '#f6cf86';
+      ctx.font = 'bold ' + Math.max(12, Math.round(barH * 0.54)) + 'px sans-serif';
+      const stamp = new Date().toLocaleString('ar-EG');
+      ctx.fillText('ELKHAWAGA · ' + tile.dvrName + ' - ' + tile.label + ' · ' + stamp, 12, srcH - Math.round(barH * 0.28));
+
+      const dataUrl = c.toDataURL('image/jpeg', 0.92);
+      const fname = 'ELKHAWAGA_' + String(tile.dvrName || 'cam').replace(/\s+/g, '_') + '_CH' + tile.channel + '_' + Date.now() + '.jpg';
+      if ($('mediaViewerTitle')) $('mediaViewerTitle').textContent = '📸 لقطة: ' + tile.dvrName + ' · ' + tile.label;
+      if ($('mediaViewerBody')) {
+        $('mediaViewerBody').innerHTML =
+          '<div style="display:flex;flex-direction:column;gap:10px;width:100%;">' +
+          '<img src="' + dataUrl + '" style="max-width:100%;border-radius:12px;border:1px solid rgba(234,192,137,0.35);" />' +
+          '<div style="display:flex;gap:8px;">' +
+          '<a href="' + dataUrl + '" download="' + esc(fname) + '" class="btn btn-gold btn-sm" style="flex:1;text-decoration:none;">⬇️ حفظ بالهاتف</a>' +
+          '<button type="button" id="shareSnapBtn" class="btn btn-primary btn-sm" style="flex:1;">📤 مشاركة (واتساب)</button>' +
+          '</div></div>';
+        on('shareSnapBtn', 'click', async () => {
+          try {
+            const resp = await fetch(dataUrl);
+            const blob = await resp.blob();
+            const file = new File([blob], fname, { type: 'image/jpeg' });
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ title: tile.dvrName + ' · ' + tile.label, files: [file] });
+            } else {
+              toast('استخدم زر «حفظ بالهاتف» ثم شاركها على واتساب');
+            }
+          } catch (_) { }
+        });
+      }
+      if ($('mediaViewerModal')) $('mediaViewerModal').style.display = 'flex';
+      toast('📸 تم التقاط اللقطة بدقة عالية');
+    } catch (e) {
+      toast('تعذر التقاط اللقطة: ' + (e.message || e));
+    }
+  }
+
   function openCamModal(allTiles, index, forceHd) {
     if (!allTiles || !allTiles.length) return;
     const safeIdx = ((index % allTiles.length) + allTiles.length) % allTiles.length;
@@ -1670,6 +1957,12 @@
     applyTheaterTransform();
 
     $('camModalTitle').textContent = tile.dvrName + ' — ' + tile.label;
+    if ($('camModalCounter')) $('camModalCounter').textContent = (safeIdx + 1) + '/' + allTiles.length;
+    if ($('camModalFavBtn')) {
+      const fOn = isMobFavorite(tile.dvrId, tile.channel);
+      $('camModalFavBtn').classList.toggle('is-fav', fOn);
+      $('camModalFavBtn').textContent = fOn ? '★' : '☆';
+    }
     $('camModalSub').textContent = wantHd
       ? '⏳ جاري الترقية إلى الدقة العالية HD...'
       : '⚡ بث فوري سلس (Fluent SD) · اضغط HD لأعلى دقة';
@@ -1689,6 +1982,7 @@
       $('camModalStatus').textContent = '⚡ جاري فتح البث المباشر...';
     }
     $('camModal').style.display = 'flex';
+    showTheaterHud(false);
     syncMobAudioUi();
 
     camModalState.player = startSingleMsePlayer(tile, wantHd, nextEpoch);
@@ -1696,14 +1990,17 @@
 
   function closeCamModal() {
     if (!camModalState) return;
+    if (theaterHudTimer) { clearTimeout(theaterHudTimer); theaterHudTimer = null; }
     if (mobTalkTarget) stopMobTalk(true);
     if (camModalState.player) {
       try { camModalState.player.stop(); } catch (_) { }
     }
     camModalState = null;
     $('camModal').classList.remove('immersive');
+    $('camModal').classList.remove('hud-hidden');
     $('camModal').style.display = 'none';
     $('camPtzBar').style.display = 'none';
+    if ($('camPlaybackBar')) $('camPlaybackBar').style.display = 'none';
     if ($('camAudioVolBar')) $('camAudioVolBar').style.display = 'none';
     if (!document.body.classList.contains('wall-fullscreen')) exitNativeFs();
     syncMobAudioUi();
@@ -2632,6 +2929,7 @@
     updateConnUi(true);
     syncMobileSkinUi();
     pullCentralSkin();
+    syncMobFavoritesFromServer().catch(() => { });
 
     if (isMobScopedRole()) {
       dvrsList = [];
@@ -2678,6 +2976,95 @@
       camPage = 0;
       renderCamBranchBar();
       renderCameraWall();
+      return;
+    }
+
+    const sheetBrBtn = target.closest('[data-sheet-br]');
+    if (sheetBrBtn) {
+      camSelectedBranch = sheetBrBtn.getAttribute('data-sheet-br') || 'all';
+      if (camActiveZone === 'favorites') camActiveZone = 'all';
+      camPage = 0;
+      closeBranchSheet();
+      renderCamBranchBar();
+      renderCameraWall();
+      return;
+    }
+
+    const sheetFavBtn = target.closest('[data-sheet-fav]');
+    if (sheetFavBtn) {
+      camSelectedBranch = 'all';
+      camActiveZone = 'favorites';
+      camPage = 0;
+      closeBranchSheet();
+      renderCamBranchBar();
+      renderCameraWall();
+      return;
+    }
+
+    const zoneBtn = target.closest('#camZoneBar [data-zone]');
+    if (zoneBtn) {
+      camActiveZone = zoneBtn.getAttribute('data-zone') || 'all';
+      camPage = 0;
+      renderCamBranchBar();
+      renderCameraWall();
+      return;
+    }
+
+    const favTileBtn = target.closest('[data-cam-fav]');
+    if (favTileBtn) {
+      e.stopPropagation();
+      if (Date.now() - lastCamGridSwipeAt < 360) return;
+      const key = favTileBtn.getAttribute('data-cam-fav') || '';
+      const lbl = favTileBtn.getAttribute('data-cam-fav-lbl') || '';
+      const p = key.lastIndexOf(':');
+      if (p > 0) toggleMobFavorite(key.slice(0, p), Number(key.slice(p + 1)), lbl);
+      return;
+    }
+
+    const pbPresetBtn = target.closest('[data-pb-preset]');
+    if (pbPresetBtn && camModalState && camModalState.tile) {
+      const preset = pbPresetBtn.getAttribute('data-pb-preset');
+      document.querySelectorAll('[data-pb-preset]').forEach((b) => b.classList.toggle('active', b === pbPresetBtn));
+      const pad2 = (n) => String(n).padStart(2, '0');
+      const fmtDt = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+      const nowD = new Date();
+      if ($('camPbDateInp')) $('camPbDateInp').value = fmtDt(nowD).slice(0, 10);
+      let startD = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 0, 0, 0);
+      if (preset === '15m') startD = new Date(nowD.getTime() - 15 * 60 * 1000);
+      else if (preset === '60m') startD = new Date(nowD.getTime() - 60 * 60 * 1000);
+      else if (preset === '180m') startD = new Date(nowD.getTime() - 180 * 60 * 1000);
+      const listEl = $('camPbClipsList');
+      if (listEl) listEl.innerHTML = '<span style="font-size:11.5px;color:#94a3b8;">⏳ جاري البحث في التسجيلات...</span>';
+      try {
+        const res = await rpc('cctv_action', {
+          action: 'search_recordings',
+          payload: {
+            dvr_id: camModalState.tile.dvrId,
+            channel: camModalState.tile.channel,
+            start_time: fmtDt(startD),
+            end_time: fmtDt(nowD),
+          },
+        });
+        const items = (res && Array.isArray(res.items)) ? res.items : [];
+        if (listEl) {
+          if (!items.length) {
+            listEl.innerHTML = '<span style="font-size:11.5px;color:#fca5a5;">لا توجد تسجيلات في هذه الفترة</span>';
+          } else {
+            listEl.innerHTML = items.slice(-36).map((it) => {
+              const st = String(it.start_time || it.startTime || '');
+              const et = String(it.end_time || it.endTime || '');
+              const lbl = st.slice(11, 16) + ' ← ' + et.slice(11, 16);
+              return `<button type="button" class="mini-btn" style="white-space:nowrap;flex-shrink:0;" data-mob-clip-st="${esc(st)}" data-mob-clip-et="${esc(et)}">▶ ${esc(lbl)}</button>`;
+            }).join('');
+            if (preset !== 'today') {
+              const firstBtn = listEl.querySelector('[data-mob-clip-st]');
+              if (firstBtn) firstBtn.click();
+            }
+          }
+        }
+      } catch (err) {
+        if (listEl) listEl.innerHTML = `<span style="font-size:11.5px;color:#fca5a5;">تعذر البحث: ${esc(err.message || err)}</span>`;
+      }
       return;
     }
 
@@ -3033,6 +3420,55 @@
   on('camWallFsBtn', 'click', () => setWallFullscreen(true));
   on('camExitWallFsBtn', 'click', () => setWallFullscreen(false));
 
+  on('camBranchPickerBtn', 'click', openBranchSheet);
+  on('closeBranchSheetBtn', 'click', closeBranchSheet);
+  on('branchPickerModal', 'click', (ev) => {
+    if (ev.target === $('branchPickerModal')) closeBranchSheet();
+  });
+  on('branchSheetSearchInp', 'input', renderBranchSheetList);
+  on('camSearchToggleBtn', 'click', () => {
+    const w = $('camSearchWrap');
+    if (!w) return;
+    const show = w.style.display === 'none';
+    w.style.display = show ? 'flex' : 'none';
+    if (show && $('camSearchInp')) $('camSearchInp').focus();
+    if (!show && camSearchQuery) {
+      camSearchQuery = '';
+      if ($('camSearchInp')) $('camSearchInp').value = '';
+      camPage = 0;
+      renderCameraWall();
+    }
+  });
+  on('camSearchInp', 'input', (ev) => {
+    camSearchQuery = String((ev.target && ev.target.value) || '').trim();
+    camPage = 0;
+    renderCameraWall();
+  });
+  on('camSearchClearBtn', 'click', () => {
+    camSearchQuery = '';
+    if ($('camSearchInp')) $('camSearchInp').value = '';
+    if ($('camSearchWrap')) $('camSearchWrap').style.display = 'none';
+    camPage = 0;
+    renderCameraWall();
+  });
+  on('loginPassToggleBtn', 'click', () => {
+    const inp = $('loginPass');
+    const btn = $('loginPassToggleBtn');
+    if (!inp || !btn) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.textContent = show ? '🙈 إخفاء' : '👁️ إظهار';
+  });
+  on('camModalFavBtn', 'click', () => {
+    showTheaterHud(false);
+    if (camModalState && camModalState.tile) {
+      toggleMobFavorite(camModalState.tile.dvrId, camModalState.tile.channel, camModalState.tile.dvrName + ' · ' + camModalState.tile.label);
+    }
+  });
+  on('camModalSnapBtn', 'click', () => {
+    showTheaterHud(true);
+    captureTheaterSnapshotNow();
+  });
   on('camModalClose', 'click', closeCamModal);
   on('camModalAudioBtn', 'click', () => {
     if (mobTalkTarget) stopMobTalk(true);
@@ -3076,7 +3512,11 @@
   });
   on('camPtzToggleBtn', 'click', () => {
     const b = $('camPtzBar');
-    if (b) b.style.display = b.style.display === 'none' ? 'flex' : 'none';
+    if (b) {
+      const show = b.style.display === 'none';
+      b.style.display = show ? 'flex' : 'none';
+      showTheaterHud(show);
+    }
   });
 
   // Modern DMSS 360° PTZ Circular Wheel + Continuous Hold Controller for Mobile
@@ -3365,8 +3805,8 @@
         if (Math.abs(dx) > 65 && dy < 70) {
           if (dx > 0) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
           else openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
-        } else if (Math.abs(dx) < 12 && dy < 12 && $('camModal') && $('camModal').classList.contains('immersive')) {
-          $('camModal').classList.remove('immersive');
+        } else if (Math.abs(dx) < 12 && dy < 12 && (Date.now() - lastTapAt > 240 || Date.now() - lastTapAt < 200)) {
+          toggleTheaterHud();
         }
       }
     }, { passive: true });

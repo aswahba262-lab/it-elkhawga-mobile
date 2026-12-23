@@ -30,7 +30,7 @@ html, body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+  font-family: 'Tajawal', -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
@@ -49,6 +49,7 @@ body.mob-scoped-role:not(.mob-scoped-allow-ptz) #camPtzBar,
 body.mob-scoped-role.mob-scoped-no-bio .nav-tab[data-tab="biometrics"],
 body.mob-scoped-role.mob-scoped-no-audio #camModalAudioBtn,
 body.mob-scoped-role.mob-scoped-no-audio #camAudioVolBar,
+body.mob-scoped-role.mob-scoped-no-audio .cam-tile-mic,
 body.mob-scoped-role.mob-scoped-no-talk #camModalTalkBtn,
 body.mob-scoped-role.mob-scoped-no-playback #camPlaybackToggleBtn,
 body.mob-scoped-role.mob-scoped-no-playback #camPlaybackBar,
@@ -1569,4 +1570,423 @@ html[data-ui-skin="executive"] .toast-box {
   width: 24px;
   background: linear-gradient(135deg, #f6cf86, #d99b4e);
   box-shadow: 0 0 10px rgba(217, 155, 78, 0.5);
+}
+
+/* ==========================================================================
+   v2.0 EXECUTIVE OBSIDIAN & GOLD EDITION (Owners & Managers Smart Mobile VMS)
+   ========================================================================== */
+.login-card {
+  position: relative;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(165deg, rgba(14, 24, 42, 0.96), rgba(7, 13, 24, 0.98)) !important;
+  border: 1px solid rgba(234, 192, 137, 0.34) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+.login-gear-btn {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(234, 192, 137, 0.22);
+  color: #cbd5e1;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.login-eye-btn {
+  background: none;
+  border: none;
+  color: #EAC089;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.login-submit-pro {
+  box-shadow: 0 8px 24px rgba(227, 185, 78, 0.28);
+  letter-spacing: 0.2px;
+  height: 46px;
+}
+.ver-gold-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(234, 192, 137, 0.16);
+  border: 1px solid rgba(234, 192, 137, 0.4);
+  color: #f6cf86;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+/* Executive Camera Command Bar */
+.exec-cam-toolbar {
+  gap: 7px !important;
+  margin-bottom: 8px !important;
+}
+.exec-cam-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.exec-branch-trigger {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(227, 185, 78, 0.15), rgba(15, 28, 48, 0.92));
+  border: 1px solid rgba(234, 192, 137, 0.42);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+.exec-branch-trigger .ebt-ico { font-size: 14px; flex-shrink: 0; }
+.exec-branch-trigger .ebt-lbl {
+  flex: 1;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.exec-branch-trigger .ebt-chev {
+  color: #f6cf86;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.exec-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.exec-top-tools .seg-btn {
+  padding: 6px 8px;
+  font-size: 11.5px;
+}
+.exec-tool-icon {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px !important;
+}
+.exec-dvr-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px !important;
+  color: #fbbf24 !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.exec-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.exec-search-wrap .inp {
+  flex: 1;
+  height: 36px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+/* Smart Zone Chips Row */
+.exec-zones-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.exec-zone-pills {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 1px;
+}
+.zone-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(15, 28, 48, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.zone-chip.active {
+  background: linear-gradient(135deg, #f0c975, #c89438);
+  color: #07101f;
+  border-color: transparent;
+  box-shadow: 0 3px 12px rgba(227, 185, 78, 0.34);
+}
+.zone-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  font-size: 10px;
+  font-weight: 900;
+}
+
+/* Executive Branch Selector Bottom Sheet */
+.exec-branch-sheet {
+  max-height: 80vh;
+  overflow-y: auto;
+  border-radius: 22px 22px 0 0 !important;
+  background: linear-gradient(175deg, rgba(14, 24, 40, 0.98), rgba(7, 13, 24, 0.99)) !important;
+  border-top: 1px solid rgba(234, 192, 137, 0.42) !important;
+  padding: 10px 14px calc(18px + var(--safe-b)) !important;
+}
+.sheet-grabber {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(234, 192, 137, 0.36);
+  margin: 0 auto 10px;
+}
+.branch-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.branch-sheet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  color: #f1f5f9;
+  text-align: right;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.branch-sheet-card.hero-span {
+  grid-column: span 2;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(135deg, rgba(227, 185, 78, 0.14), rgba(15, 28, 48, 0.85));
+  border-color: rgba(234, 192, 137, 0.34);
+}
+.branch-sheet-card.active {
+  background: linear-gradient(135deg, rgba(227, 185, 78, 0.24), rgba(200, 148, 56, 0.14));
+  border-color: #f0c975;
+  box-shadow: 0 0 0 1px rgba(240, 201, 117, 0.45);
+}
+.bsc-name {
+  font-size: 13px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bsc-meta {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bsc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 7px rgba(16, 185, 129, 0.75);
+  flex-shrink: 0;
+}
+.bsc-dot.amber {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+}
+
+/* Luxury Camera Wall Tile Polish (Bottom Scrim + Shimmer + Favorite Star) */
+.cam-tile {
+  border-radius: 13px !important;
+  border: 1px solid rgba(234, 192, 137, 0.18) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+}
+.cam-tile-label {
+  top: auto !important;
+  bottom: 0 !important;
+  right: 0 !important;
+  left: 0 !important;
+  max-width: 100% !important;
+  border-radius: 0 !important;
+  padding: 14px 8px 6px !important;
+  background: linear-gradient(to top, rgba(3, 8, 18, 0.88) 0%, rgba(3, 8, 18, 0.42) 65%, transparent 100%) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+@keyframes mobLivePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+.cam-dot {
+  animation: mobLivePulse 2.1s ease-in-out infinite;
+}
+@keyframes mobTileShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.cam-tile-msg {
+  background: linear-gradient(110deg, rgba(8, 15, 28, 0.92) 30%, rgba(28, 44, 70, 0.72) 50%, rgba(8, 15, 28, 0.92) 70%) !important;
+  background-size: 220% 100% !important;
+  animation: mobTileShimmer 1.9s linear infinite;
+}
+.cam-tile-fav {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(5, 12, 24, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(226, 232, 240, 0.78);
+  font-size: 13px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+.cam-tile-fav.is-fav {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
+}
+
+/* Theater Pro Cinema Auto-Hide HUD & Action Dock */
+.cam-modal-top,
+.cam-modal-bottom {
+  transition: opacity 0.26s ease, transform 0.26s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.cam-modal-top {
+  background: linear-gradient(to bottom, rgba(4, 9, 18, 0.92), rgba(4, 9, 18, 0.62)) !important;
+  border-bottom: 1px solid rgba(234, 192, 137, 0.16);
+}
+.cam-modal-bottom {
+  background: linear-gradient(to top, rgba(4, 9, 18, 0.95), rgba(4, 9, 18, 0.78)) !important;
+  border-top: 1px solid rgba(234, 192, 137, 0.18);
+  gap: 5px !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cam-modal-bottom::-webkit-scrollbar { display: none; }
+.cam-modal.hud-hidden .cam-modal-top {
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+.cam-modal.hud-hidden .cam-modal-bottom {
+  opacity: 0;
+  transform: translateY(100%);
+  pointer-events: none;
+}
+.cam-modal-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.cam-modal-counter {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(234, 192, 137, 0.18);
+  color: #f6cf86;
+  border: 1px solid rgba(234, 192, 137, 0.35);
+  flex-shrink: 0;
+}
+.exec-fav-btn {
+  min-width: 32px;
+  height: 30px;
+  font-size: 15px !important;
+  padding: 0 7px !important;
+}
+.exec-fav-btn.is-fav {
+  color: #fbbf24 !important;
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(251, 191, 36, 0.65) !important;
+}
+.theater-dock-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 7px 9px !important;
+  font-size: 11px !important;
+  border-radius: 10px !important;
+}
+.theater-nav-arrow {
+  flex-shrink: 0;
+  padding: 6px 10px !important;
+  font-size: 16px !important;
+}
+.pb-presets-row {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pb-presets-row::-webkit-scrollbar { display: none; }
+.pb-preset-btn {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  font-size: 11px !important;
+  padding: 5px 9px !important;
+  background: rgba(227, 185, 78, 0.12) !important;
+  border-color: rgba(234, 192, 137, 0.34) !important;
+  color: #f6cf86 !important;
+}
+.pb-preset-btn.active {
+  background: linear-gradient(135deg, #f0c975, #c89438) !important;
+  color: #07101f !important;
+  border-color: transparent !important;
 }
