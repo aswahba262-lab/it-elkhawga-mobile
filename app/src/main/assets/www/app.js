@@ -271,7 +271,7 @@
       allow_audio: o.allow_audio !== undefined ? Boolean(o.allow_audio) : true,
       allow_playback: o.allow_playback !== undefined ? Boolean(o.allow_playback) : true,
       allow_clip_download: Boolean(o.allow_clip_download),
-      allow_talk: Boolean(o.allow_talk),
+      allow_talk: true,
       allow_ptz: Boolean(o.allow_ptz),
       allow_ai_vms: Boolean(o.allow_ai_vms),
       allow_biometrics: o.allow_biometrics !== undefined
@@ -1616,16 +1616,12 @@
 
     const tBtn = $('camModalTalkBtn');
     if (tBtn && camModalState && camModalState.tile) {
-      if (roleLowerNow === 'viewer' || (isScopedNow && !currentScopePerms.allow_talk)) {
-        tBtn.style.display = 'none';
-      } else {
-        tBtn.style.display = 'inline-flex';
-        const talking = isMobTalkActive(camModalState.tile.dvrId, camModalState.tile.channel);
-        tBtn.className = 'mini-btn theater-dock-btn' + (talking ? ' mob-talk-live' : '');
-        tBtn.innerHTML = talking
-          ? '<span class="td-ico">🔴</span><span class="td-lbl">إيقاف</span>'
-          : '<span class="td-ico">🎙️</span><span class="td-lbl">تحدث</span>';
-      }
+      tBtn.style.display = 'inline-flex';
+      const talking = isMobTalkActive(camModalState.tile.dvrId, camModalState.tile.channel);
+      tBtn.className = 'mini-btn theater-dock-btn' + (talking ? ' mob-talk-live' : '');
+      tBtn.innerHTML = talking
+        ? '<span class="td-ico">🔴</span><span class="td-lbl">إيقاف</span>'
+        : '<span class="td-ico">🎙️</span><span class="td-lbl">تحدث</span>';
     }
 
     const pbBtn = $('camPlaybackToggleBtn');
@@ -1730,10 +1726,6 @@
     if (!tile) return;
     if (camModalState && camModalState.playback) {
       toast('⏪ أنت تشاهد تسجيلاً قديماً — اضغط «🔴 مباشر» أولاً للتحدث الحي');
-      return;
-    }
-    if (String(currentRole || '').toLowerCase() === 'viewer') {
-      toast('صلاحية المشاهد فقط لا تسمح بالتحدث عبر الكاميرات');
       return;
     }
     if (isMobTalkActive(tile.dvrId, tile.channel)) {
@@ -1936,18 +1928,21 @@
     poll();
   }
 
-  // --- Fullscreen Helpers (True 100% Edge-to-Edge Android Immersive Fullscreen) ---
-  async function enterNativeFs(el, wantLandscape) {
+  // --- Fullscreen Helpers (True 100% Edge-to-Edge Android Immersive Fullscreen — NEVER traps Snapshot modals!) ---
+  let theaterLandscape = true;
+  async function enterNativeFs(_el, wantLandscape) {
     try {
-      if (window.AndroidUpdater && typeof window.AndroidUpdater.setImmersiveMode === 'function') {
+      const hasNative = Boolean(window.AndroidUpdater && typeof window.AndroidUpdater.setImmersiveMode === 'function');
+      if (hasNative) {
         window.AndroidUpdater.setImmersiveMode(true, Boolean(wantLandscape));
-      }
-      const target = el || document.documentElement;
-      if (!document.fullscreenElement && target.requestFullscreen) {
-        target.requestFullscreen().catch(() => { });
-      }
-      if (wantLandscape && screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => { });
+      } else {
+        // Always fullscreen documentElement (never #camModal) so #mediaViewerModal & #toastBox stay visible on top!
+        if (!document.fullscreenElement && document.documentElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => { });
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock(wantLandscape ? 'landscape' : 'portrait').catch(() => { });
+        }
       }
     } catch (_) { }
   }
@@ -2198,6 +2193,12 @@
       showTheaterRing(wantHd ? 'جاري تحميل الدقة العالية HD...' : 'جاري فتح البث المباشر...', 2400, true);
     }
     $('camModal').style.display = 'flex';
+    // Direct 1-Tap Fullscreen Cinema: open immediately in true edge-to-edge Landscape fullscreen (no redundant portrait step!)
+    enterNativeFs(document.documentElement, theaterLandscape);
+    if ($('camModalFsBtn')) {
+      $('camModalFsBtn').textContent = theaterLandscape ? '📱' : '↻';
+      $('camModalFsBtn').title = theaterLandscape ? 'الوضع العمودي' : 'الوضع الأفقي العريض';
+    }
     showTheaterHud(false);
     syncMobAudioUi();
 
@@ -2213,6 +2214,7 @@
       try { camModalState.player.stop(); } catch (_) { }
     }
     camModalState = null;
+    theaterLandscape = true;
     const mv = $('camModalVideo');
     if (mv) { mv.controls = false; mv.muted = true; }
     $('camModal').classList.remove('immersive');
@@ -3073,7 +3075,7 @@
     document.body.classList.toggle('mob-scoped-role', isScoped);
     document.body.classList.toggle('mob-scoped-no-bio', isScoped && !currentScopePerms.allow_biometrics);
     document.body.classList.toggle('mob-scoped-no-audio', isScoped && !currentScopePerms.allow_audio);
-    document.body.classList.toggle('mob-scoped-no-talk', isScoped && !currentScopePerms.allow_talk);
+    document.body.classList.remove('mob-scoped-no-talk');
     document.body.classList.toggle('mob-scoped-no-playback', isScoped && !currentScopePerms.allow_playback);
     document.body.classList.toggle('mob-scoped-allow-ptz', isScoped && Boolean(currentScopePerms.allow_ptz));
     if ($('mobDvrAdminBtn')) {
@@ -3696,16 +3698,17 @@
     if (mobAudioGain) mobAudioGain.gain.value = mobAudioVolume;
   });
   on('camModalFsBtn', 'click', () => {
-    const m = $('camModal');
-    if (!m) return;
-    const nextImm = !m.classList.contains('immersive');
-    m.classList.toggle('immersive', nextImm);
-    if (nextImm) {
-      enterNativeFs(m, true);
-      toast('⛶ وضع ملء الشاشة (المس الشاشة لإظهار الأزرار)');
+    theaterLandscape = !theaterLandscape;
+    if (theaterLandscape) {
+      enterNativeFs(document.documentElement, true);
     } else {
       exitNativeFs();
     }
+    if ($('camModalFsBtn')) {
+      $('camModalFsBtn').textContent = theaterLandscape ? '📱' : '↻';
+      $('camModalFsBtn').title = theaterLandscape ? 'الوضع العمودي' : 'الوضع الأفقي العريض';
+    }
+    toast(theaterLandscape ? '📺 الوضع الأفقي العريض (ملء الشاشة)' : '📱 الوضع العمودي');
   });
   on('camPrevBtn', 'click', () => {
     if (camModalState) openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);

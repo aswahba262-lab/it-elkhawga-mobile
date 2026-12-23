@@ -1,9 +1,9 @@
 {
-  "otaVersion": "2.0.4",
-  "otaBuild": 2004,
+  "otaVersion": "2.0.5",
+  "otaBuild": 2005,
   "minNativeVersionCode": 10,
   "apkDownloadUrl": "https://github.com/aswahba262-lab/it-elkhawga-mobile/releases/latest/download/IT-ELKHAWGA-Mobile.apk",
-  "notes": "الإصدار v2.0.4: توقيع المطور الإنجليزي أسفل شاشة الكاميرات، منع رسائل خطأ البورت الكاذبة مع إعادة اتصال تلقائية، الصوت المسجّل الحقيقي للتسجيلات، صوت حي بدون طقطقة (PCM16)، والتحدث الثنائي Full-Duplex",
+  "notes": "الإصدار v2.0.5: تفعيل زر التحدث للجميع، فتح الكاميرا بملء الشاشة الأفقي مباشرةً بضغطة واحدة (بدون خطوة وسيطة)، وإصلاح ظهور لقطة الشاشة 📸 فوق وضع ملء الشاشة فوراً",
   "files": [
     "index.html",
     "app.css",

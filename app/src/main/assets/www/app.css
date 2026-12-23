@@ -50,7 +50,6 @@ body.mob-scoped-role.mob-scoped-no-bio .nav-tab[data-tab="biometrics"],
 body.mob-scoped-role.mob-scoped-no-audio #camModalAudioBtn,
 body.mob-scoped-role.mob-scoped-no-audio #camAudioVolBar,
 body.mob-scoped-role.mob-scoped-no-audio .cam-tile-mic,
-body.mob-scoped-role.mob-scoped-no-talk #camModalTalkBtn,
 body.mob-scoped-role.mob-scoped-no-playback #camPlaybackToggleBtn,
 body.mob-scoped-role.mob-scoped-no-playback #camPlaybackBar,
 body.mob-scoped-role #topSkinBtn,
@@ -2026,19 +2025,45 @@ html[data-ui-skin="executive"] .toast-box {
   box-shadow: 0 0 10px rgba(245, 158, 11, 0.35);
 }
 
-/* Theater Pro Cinema Auto-Hide HUD & Action Dock */
+/* Theater Pro Cinema Auto-Hide HUD & Action Dock (100% True Edge-to-Edge Fullscreen Video!) */
+.cam-modal {
+  z-index: 120 !important;
+}
+.cam-modal .cam-stage {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 1;
+}
 .cam-modal-top,
-.cam-modal-bottom {
-  transition: opacity 0.26s ease, transform 0.26s ease;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+.cam-modal-bottom-stack {
+  transition: opacity 0.24s ease, transform 0.24s ease;
 }
 .cam-modal-top {
-  background: linear-gradient(to bottom, rgba(4, 9, 18, 0.92), rgba(4, 9, 18, 0.62)) !important;
+  position: absolute !important;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15 !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  background: linear-gradient(to bottom, rgba(4, 9, 18, 0.88), rgba(4, 9, 18, 0.36)) !important;
   border-bottom: 1px solid rgba(234, 192, 137, 0.16);
 }
+.cam-modal-bottom-stack {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+}
 .cam-modal-bottom {
-  background: linear-gradient(to top, rgba(4, 9, 18, 0.96), rgba(4, 9, 18, 0.82)) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  background: linear-gradient(to top, rgba(4, 9, 18, 0.92), rgba(4, 9, 18, 0.56)) !important;
   border-top: 1px solid rgba(234, 192, 137, 0.2);
   display: flex !important;
   align-items: stretch !important;
@@ -2053,10 +2078,17 @@ html[data-ui-skin="executive"] .toast-box {
   transform: translateY(-100%);
   pointer-events: none;
 }
-.cam-modal.hud-hidden .cam-modal-bottom {
+.cam-modal.hud-hidden .cam-modal-bottom-stack {
   opacity: 0;
   transform: translateY(100%);
   pointer-events: none;
+}
+/* Ensure Snapshot Preview & Toasts ALWAYS appear ON TOP of Fullscreen Camera! */
+#mediaViewerModal {
+  z-index: 220 !important;
+}
+.toast-box {
+  z-index: 260 !important;
 }
 .cam-modal-title-row {
   display: flex;
