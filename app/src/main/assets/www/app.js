@@ -337,10 +337,10 @@
       const chCount = Math.max(1, Math.min(64, Number(dvr.channels_count || dvr.channels || 8)));
       const names = (dvr && dvr.channel_names) || {};
       const hidden = Array.isArray(dvr.hidden_channels) ? dvr.hidden_channels.map(Number) : [];
-      const offline = dvr.health && Array.isArray(dvr.health.offline_channels) ? dvr.health.offline_channels.map(Number) : [];
       const dead = Array.isArray(dvr.dead_channels) ? dvr.dead_channels.map(Number) : [];
       for (let ch = 1; ch <= chCount; ch++) {
-        if (hidden.includes(ch) || offline.includes(ch) || dead.includes(ch)) continue;
+        // Hide only manually hidden or live-dead channels (never stale health.offline_channels from hours ago!)
+        if (hidden.includes(ch) || dead.includes(ch)) continue;
         const key = dvr.id + ':' + ch;
         const ns = noSignalChannels.get(key);
         if (ns && ns > Date.now()) continue;
@@ -1540,7 +1540,7 @@
         }
       } catch (_) { }
       if (myEpoch === mobAudioEpoch && mobAudioTarget) {
-        setTimeout(poll, 560);
+        setTimeout(poll, lastSeq === 0 ? 180 : 280);
       }
     };
     poll();
