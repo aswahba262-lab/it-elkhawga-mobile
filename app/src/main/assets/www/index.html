@@ -17,7 +17,7 @@
         </div>
       </div>
 
-      <div id="loginConnBadge" class="conn-pill checking">⏳ جاري الاتصال بالسيرفر...</div>
+      <div id="loginConnBadge" class="conn-pill checking" style="display:none;"></div>
 
       <form id="loginForm" autocomplete="on" class="login-form-clean">
         <div class="login-field-group">
@@ -65,7 +65,7 @@
         <div>
           <div class="topbar-title">ELKHAWAGA <span id="topVerBadge" class="ver-gold-pill">v2.0</span></div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span id="activeConnLabel" class="topbar-sub">متصل بالسيرفر</span>
+            <span id="activeConnLabel" class="topbar-sub">● متصل</span>
           </div>
         </div>
       </div>
@@ -255,7 +255,7 @@
         </div>
         <div class="mob-legal-card" dir="ltr">
           <div class="mlc-main">© 2026 ELKHAWAGA. All Rights Reserved.</div>
-          <div class="mlc-sub">Proprietary Software — Owned by ELKHAWAGA · v2.0.1</div>
+          <div class="mlc-sub">Proprietary Software — Owned by ELKHAWAGA · v2.0.2</div>
         </div>
       </section>
     </main>
@@ -307,7 +307,8 @@
     <div id="camTheaterStage" class="cam-stage">
       <video id="camModalVideo" muted playsinline autoplay></video>
       <img id="camModalImg" alt="cam" style="display:none;" />
-      <div id="camModalStatus" class="cam-modal-status">⚡ جاري فتح البث عالي الدقة...</div>
+      <div id="camModalStatus" class="cam-modal-status"></div>
+      <div id="camModalRingOverlay" class="mob-theater-ring-overlay" style="display:none;"></div>
     </div>
 
     <div id="camAudioVolBar" class="ptz-bar" style="display:none;align-items:center;gap:10px;">
@@ -317,29 +318,31 @@
     </div>
 
     <div id="camModalBottomBar" class="cam-modal-bottom">
-      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm theater-nav-arrow">‹</button>
-      <button type="button" id="camModalAudioBtn" class="mini-btn theater-dock-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);">🔇 صوت</button>
-      <button type="button" id="camModalSnapBtn" class="mini-btn theater-dock-btn" style="color:#38bdf8;border-color:rgba(56,189,248,0.42);">📸 لقطة</button>
-      <button type="button" id="camModalTalkBtn" class="mini-btn theater-dock-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.52);">🎙️ تحدث</button>
-      <button type="button" id="camPlaybackToggleBtn" class="mini-btn theater-dock-btn" style="color:#EAC089;border-color:rgba(234,192,137,0.45);">⏪ تسجيل</button>
-      <button type="button" id="camResetZoomBtn" class="mini-btn theater-dock-btn">🔍 1x</button>
-      <button type="button" id="camPtzToggleBtn" class="mini-btn theater-dock-btn">🕹️ PTZ</button>
-      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm theater-nav-arrow">›</button>
+      <button type="button" id="camPrevBtn" class="btn btn-ghost btn-sm theater-nav-arrow" aria-label="السابق">‹</button>
+      <button type="button" id="camModalAudioBtn" class="mini-btn theater-dock-btn" style="color:#34d399;border-color:rgba(52,211,153,0.45);"><span class="td-ico">🔇</span><span class="td-lbl">صوت</span></button>
+      <button type="button" id="camModalSnapBtn" class="mini-btn theater-dock-btn" style="color:#38bdf8;border-color:rgba(56,189,248,0.42);"><span class="td-ico">📸</span><span class="td-lbl">لقطة</span></button>
+      <button type="button" id="camModalTalkBtn" class="mini-btn theater-dock-btn" style="color:#fbbf24;border-color:rgba(251,191,36,0.52);"><span class="td-ico">🎙️</span><span class="td-lbl">تحدث</span></button>
+      <button type="button" id="camPlaybackToggleBtn" class="mini-btn theater-dock-btn" style="color:#EAC089;border-color:rgba(234,192,137,0.45);"><span class="td-ico">⏪</span><span class="td-lbl">تسجيل</span></button>
+      <button type="button" id="camResetZoomBtn" class="mini-btn theater-dock-btn"><span class="td-ico">🔍</span><span class="td-lbl">1x</span></button>
+      <button type="button" id="camPtzToggleBtn" class="mini-btn theater-dock-btn"><span class="td-ico">🕹️</span><span class="td-lbl">PTZ</span></button>
+      <button type="button" id="camNextBtn" class="btn btn-ghost btn-sm theater-nav-arrow" aria-label="التالي">›</button>
     </div>
 
-    <div id="camPlaybackBar" class="ptz-bar" style="display:none;flex-direction:column;gap:8px;align-items:stretch;">
+    <div id="camPlaybackBar" class="ptz-bar pb-panel-pro" style="display:none;flex-direction:column;gap:8px;align-items:stretch;">
       <div class="pb-presets-row">
         <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="15m">⏱️ قبل 15 د</button>
         <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="60m">⏱️ قبل ساعة</button>
-        <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="180m">⏱️ قبل 3 ساعات</button>
+        <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="180m">⏱️ قبل 3 س</button>
         <button type="button" class="mini-btn pb-preset-btn" data-pb-preset="today">📅 اليوم</button>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-        <input type="date" id="camPbDateInp" class="inp inp-sm" style="flex:1;min-width:130px;height:32px;" />
-        <button type="button" id="camPbSearchBtn" class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#6ee7b7;height:32px;">🔍 عرض المقاطع</button>
-        <button type="button" id="camPbBackLiveBtn" class="mini-btn" style="display:none;border-color:#f87171;color:#fca5a5;height:32px;">🔴 عودة للبث الحي</button>
+      <div class="pb-controls-row">
+        <input type="date" id="camPbDateInp" class="inp inp-sm" style="flex:1;min-width:118px;height:32px;" />
+        <button type="button" id="camPbSearchBtn" class="mini-btn" style="background:rgba(16,185,129,0.22);border-color:#34d399;color:#6ee7b7;height:32px;white-space:nowrap;">🔍 بحث</button>
+        <button type="button" id="camPbPrevMinBtn" class="mini-btn" style="display:none;height:32px;white-space:nowrap;border-color:rgba(234,192,137,0.4);color:#f6cf86;" title="الرجوع دقيقة">⏪ -1 د</button>
+        <button type="button" id="camPbNextMinBtn" class="mini-btn" style="display:none;height:32px;white-space:nowrap;border-color:rgba(234,192,137,0.4);color:#f6cf86;" title="التقدم دقيقة">⏩ +1 د</button>
+        <button type="button" id="camPbBackLiveBtn" class="mini-btn" style="display:none;border-color:#f87171;color:#fca5a5;height:32px;white-space:nowrap;">🔴 مباشر</button>
       </div>
-      <div id="camPbClipsList" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;"></div>
+      <div id="camPbClipsList" class="pb-clips-scroller"></div>
     </div>
 
     <div id="camPtzBar" class="ptz-bar mob-dmss-ptz-wrap" style="display:none;">
@@ -425,7 +428,7 @@
       <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div>
           <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
-          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v2.0.1 (#2001)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v2.0.2 (#2002)</div>
         </div>
         <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
       </div>

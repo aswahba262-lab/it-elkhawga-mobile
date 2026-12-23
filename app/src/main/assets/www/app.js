@@ -136,8 +136,8 @@
   async function resolveBestServer() {
     const badge = $('loginConnBadge');
     if (badge) {
-      badge.className = 'conn-pill checking';
-      badge.textContent = '⏳ جاري فحص أسرع مسار للسيرفر...';
+      badge.style.display = 'none';
+      badge.textContent = '';
     }
 
     if (serverMode === 'custom' && customServerUrl.trim()) {
@@ -199,24 +199,19 @@
   function updateConnUi(ok) {
     const badge = $('loginConnBadge');
     const lbl = $('activeConnLabel');
-    const desc =
-      activeConnType === 'lan'
-        ? '⚡ شبكة داخلية فائقة السرعة (LAN)'
-        : activeConnType === 'custom'
-          ? '🔗 سيرفر مخصص'
-          : '☁️ اتصال سحابي مشفّر (HTTPS)';
 
     if (badge) {
       if (ok) {
-        badge.className = 'conn-pill ok';
-        badge.textContent = '🟢 متصل — ' + desc;
+        badge.style.display = 'none';
+        badge.textContent = '';
       } else {
+        badge.style.display = 'block';
         badge.className = 'conn-pill err';
-        badge.textContent = '🔴 تعذر الوصول للسيرفر حالياً — تأكد من الإنترنت';
+        badge.textContent = '🔴 لا يوجد اتصال بالإنترنت حالياً';
       }
     }
     if (lbl) {
-      lbl.textContent = (ok ? '🟢 ' : '⚠️ ') + desc + ' · ' + currentUser;
+      lbl.textContent = ok ? ('● ' + currentUser) : '⚠️ جاري إعادة الاتصال...';
       lbl.style.color = ok ? '#34d399' : '#fca5a5';
     }
   }
@@ -566,6 +561,124 @@
     bar.innerHTML = pills.join('');
   }
 
+  const RING_CIRC = 125.66;
+  let theaterRingCtrl = null;
+
+  function buildMobRingHtml(label, large) {
+    return (
+      `<div class="mob-ring-wrap${large ? ' lg' : ''}">` +
+      `<div class="mob-ring-box">` +
+      `<svg class="mob-ring-svg" viewBox="0 0 46 46">` +
+      `<circle class="mob-ring-track" cx="23" cy="23" r="20"></circle>` +
+      `<circle class="mob-ring-fill" cx="23" cy="23" r="20"></circle>` +
+      `</svg>` +
+      `<span class="mob-ring-pct">0%</span>` +
+      `</div>` +
+      (label ? `<div class="mob-ring-lbl">${esc(label)}</div>` : '') +
+      `</div>`
+    );
+  }
+
+  function startMobRingProgress(containerEl, expectedMs) {
+    if (!containerEl) return { setLabel() {}, finish(cb) { if (cb) cb(); }, stop() {} };
+    const fill = containerEl.querySelector('.mob-ring-fill');
+    const pctEl = containerEl.querySelector('.mob-ring-pct');
+    const lblEl = containerEl.querySelector('.mob-ring-lbl');
+    let stopped = false;
+    let curPct = 6;
+    const t0 = Date.now();
+    const dur = Math.max(900, Number(expectedMs || 2200));
+
+    const applyPct = (p) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(p)));
+      if (pctEl) pctEl.textContent = clamped + '%';
+      if (fill) fill.style.strokeDashoffset = (RING_CIRC * (1 - clamped / 100)).toFixed(2);
+    };
+    applyPct(curPct);
+
+    const iv = setInterval(() => {
+      if (stopped) { clearInterval(iv); return; }
+      const elapsed = Date.now() - t0;
+      const target = Math.min(96, 8 + 88 * (1 - Math.exp(-elapsed / (dur * 0.72))));
+      if (target > curPct) {
+        curPct = target;
+        applyPct(curPct);
+      }
+    }, 90);
+
+    return {
+      setLabel(txt) {
+        if (!stopped && lblEl && txt) lblEl.textContent = txt;
+      },
+      finish(hideFn) {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(iv);
+        applyPct(100);
+        setTimeout(() => {
+          if (typeof hideFn === 'function') hideFn();
+        }, 120);
+      },
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        clearInterval(iv);
+      },
+    };
+  }
+
+  function showTheaterRing(label, expectedMs, opaque) {
+    if (theaterRingCtrl) {
+      try { theaterRingCtrl.stop(); } catch (_) { }
+      theaterRingCtrl = null;
+    }
+    const ov = $('camModalRingOverlay');
+    if (!ov) return;
+    ov.classList.toggle('opaque', Boolean(opaque));
+    ov.innerHTML = `<div class="mob-theater-ring-card">${buildMobRingHtml(label || 'جاري التحميل...', true)}</div>`;
+    ov.style.opacity = '1';
+    ov.style.display = 'flex';
+    theaterRingCtrl = startMobRingProgress(ov, expectedMs || 2200);
+  }
+
+  function finishTheaterRing() {
+    const ov = $('camModalRingOverlay');
+    const ctrl = theaterRingCtrl;
+    theaterRingCtrl = null;
+    if (ctrl) {
+      ctrl.finish(() => {
+        if (ov) {
+          ov.style.opacity = '0';
+          setTimeout(() => {
+            if (!theaterRingCtrl && ov) ov.style.display = 'none';
+          }, 180);
+        }
+      });
+    } else if (ov) {
+      ov.style.display = 'none';
+    }
+  }
+
+  function hideTheaterRing() {
+    if (theaterRingCtrl) {
+      try { theaterRingCtrl.stop(); } catch (_) { }
+      theaterRingCtrl = null;
+    }
+    const ov = $('camModalRingOverlay');
+    if (ov) ov.style.display = 'none';
+  }
+
+  function mobPad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function mobFmtDt(d) {
+    return (
+      d.getFullYear() + '-' + mobPad2(d.getMonth() + 1) + '-' + mobPad2(d.getDate()) + ' ' +
+      mobPad2(d.getHours()) + ':' + mobPad2(d.getMinutes()) + ':' + mobPad2(d.getSeconds())
+    );
+  }
+
   function stopWallStreams() {
     camEpoch += 1;
     if (activeWallSession && typeof activeWallSession.stop === 'function') {
@@ -645,7 +758,7 @@
           `<img id="${domId}_img" alt="" style="display:none;" />` +
           `<button type="button" class="cam-tile-fav ${favOn ? 'is-fav' : ''}" data-cam-fav="${esc(t.key)}" data-cam-fav-lbl="${esc(shortTitle)}" title="مفضلة">${favOn ? '★' : '☆'}</button>` +
           (showMicBtn ? `<button type="button" class="cam-tile-mic ${micCls}" data-cam-mic="${fullIdx}">${micTxt}</button>` : '') +
-          `<div id="${domId}_msg" class="cam-tile-msg">${camLivePlaying ? '⚡ جاري التحميل...' : '⏸ متوقف مؤقتاً'}</div>` +
+          `<div id="${domId}_msg" class="cam-tile-msg">${camLivePlaying ? buildMobRingHtml('', false) : '⏸ متوقف مؤقتاً'}</div>` +
           `<div class="cam-tile-label"><span id="${domId}_dot" class="cam-dot"></span><span>${esc(shortTitle)}</span></div>` +
           `</div>`
         );
@@ -812,6 +925,7 @@
     const slots = pageTiles.map((t, idx) => {
       const domId = 'mcam_' + idx;
       const cvs = $(domId + '_cvs');
+      const msgEl = $(domId + '_msg');
       return {
         idx,
         tile: t,
@@ -819,7 +933,8 @@
         ctx: cvs ? cvs.getContext('2d', { alpha: false, desynchronized: true }) : null,
         vid: $(domId + '_vid'),
         img: $(domId + '_img'),
-        msg: $(domId + '_msg'),
+        msg: msgEl,
+        ring: startMobRingProgress(msgEl, 2400),
         dot: $(domId + '_dot'),
         wcDecoder: null,
         wcInfo: null,
@@ -922,7 +1037,11 @@
                 st.cvs.style.display = 'block';
                 if (st.vid) st.vid.style.display = 'none';
                 if (st.img) st.img.style.display = 'none';
-                if (st.msg) st.msg.style.display = 'none';
+                if (st.ring) {
+                  const r = st.ring;
+                  st.ring = null;
+                  r.finish(() => { if (st.msg) st.msg.style.display = 'none'; });
+                } else if (st.msg) st.msg.style.display = 'none';
                 if (st.dot) st.dot.style.background = '#10b981';
               }
             } catch (_) {
@@ -1046,7 +1165,11 @@
                 st.playing = true;
                 st.vid.style.display = 'block';
                 if (st.img) st.img.style.display = 'none';
-                if (st.msg) st.msg.style.display = 'none';
+                if (st.ring) {
+                  const r = st.ring;
+                  st.ring = null;
+                  r.finish(() => { if (st.msg) st.msg.style.display = 'none'; });
+                } else if (st.msg) st.msg.style.display = 'none';
                 if (st.dot) st.dot.style.background = '#10b981';
                 st.vid.play().catch(() => { });
               }
@@ -1150,7 +1273,11 @@
           st.playing = true;
           st.img.style.display = 'block';
           if (st.vid) st.vid.style.display = 'none';
-          if (st.msg) st.msg.style.display = 'none';
+          if (st.ring) {
+            const r = st.ring;
+            st.ring = null;
+            r.finish(() => { if (st.msg) st.msg.style.display = 'none'; });
+          } else if (st.msg) st.msg.style.display = 'none';
           if (st.dot) st.dot.style.background = '#10b981';
           done();
         };
@@ -1230,6 +1357,7 @@
                     st.failed = true;
                     startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
                   } else if (!st.playing) {
+                    if (st.ring) { st.ring.stop(); st.ring = null; }
                     if (st.dot) st.dot.style.background = '#ef4444';
                     if (st.msg) st.msg.textContent = '📵 ' + (errObj.error || 'بلا إشارة');
                   }
@@ -1255,6 +1383,7 @@
         if (healthTimer) clearInterval(healthTimer);
         try { ctrl.abort(); } catch (_) { }
         for (const st of slots) {
+          if (st.ring) { st.ring.stop(); st.ring = null; }
           closeSlotWebCodecs(st);
           if (st.vid) {
             try { st.vid.pause(); } catch (_) { }
@@ -1289,7 +1418,11 @@
           if (f.latest_seq) sinceSeq = Number(f.latest_seq);
           st.img.src = 'data:' + (f.mime || 'image/jpeg') + ';base64,' + f.image;
           st.img.style.display = 'block';
-          if (st.msg) st.msg.style.display = 'none';
+          if (st.ring) {
+            const r = st.ring;
+            st.ring = null;
+            r.finish(() => { if (st.msg) st.msg.style.display = 'none'; });
+          } else if (st.msg) st.msg.style.display = 'none';
           if (st.dot) st.dot.style.background = '#10b981';
         }
       } catch (_) { }
@@ -1429,7 +1562,9 @@
       } else {
         mBtn.style.display = 'inline-flex';
         const on = isMobAudioPlaying(camModalState.tile.dvrId, camModalState.tile.channel);
-        mBtn.textContent = on ? '🔊 كتم الصوت' : '🔇 صوت';
+        mBtn.innerHTML = on
+          ? '<span class="td-ico">🔊</span><span class="td-lbl">كتم</span>'
+          : '<span class="td-ico">🔇</span><span class="td-lbl">صوت</span>';
         mBtn.style.background = on ? 'rgba(16,185,129,0.9)' : '';
         mBtn.style.color = on ? '#ffffff' : '#34d399';
         if (vBar) vBar.style.display = on ? 'flex' : 'none';
@@ -1443,8 +1578,10 @@
       } else {
         tBtn.style.display = 'inline-flex';
         const talking = isMobTalkActive(camModalState.tile.dvrId, camModalState.tile.channel);
-        tBtn.className = 'mini-btn' + (talking ? ' mob-talk-live' : '');
-        tBtn.textContent = talking ? '🎙️ إيقاف التحدث' : '🎙️ تحدث';
+        tBtn.className = 'mini-btn theater-dock-btn' + (talking ? ' mob-talk-live' : '');
+        tBtn.innerHTML = talking
+          ? '<span class="td-ico">🔴</span><span class="td-lbl">إيقاف</span>'
+          : '<span class="td-ico">🎙️</span><span class="td-lbl">تحدث</span>';
       }
     }
 
@@ -1780,7 +1917,9 @@
     const tr = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
     if (v) v.style.transform = tr;
     if (im) im.style.transform = tr;
-    if ($('camResetZoomBtn')) $('camResetZoomBtn').textContent = '🔍 ' + zoomScale.toFixed(1) + 'x';
+    if ($('camResetZoomBtn')) {
+      $('camResetZoomBtn').innerHTML = '<span class="td-ico">🔍</span><span class="td-lbl">' + zoomScale.toFixed(1) + 'x</span>';
+    }
   }
 
   function captureWarmPreviewDataUrl(tile) {
@@ -1970,16 +2109,24 @@
     hdBtn.textContent = wantHd ? '✨ HD' : '⚡ HD';
     hdBtn.classList.toggle('hd-active', wantHd);
 
-    $('camModalVideo').style.display = 'none';
+    const mv = $('camModalVideo');
+    if (mv) {
+      mv.controls = false;
+      mv.muted = true;
+      mv.style.display = 'none';
+    }
+    if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'none';
+    if ($('camPbPrevMinBtn')) $('camPbPrevMinBtn').style.display = 'none';
+    if ($('camPbNextMinBtn')) $('camPbNextMinBtn').style.display = 'none';
     const mImg = $('camModalImg');
+    $('camModalStatus').style.display = 'none';
     if (previewUrl && mImg) {
       mImg.src = previewUrl;
       mImg.style.display = 'block';
-      $('camModalStatus').style.display = 'none';
+      showTheaterRing(wantHd ? 'جاري تحميل الدقة العالية HD...' : 'جاري فتح البث المباشر...', wantHd ? 2400 : 1600, false);
     } else {
       if (mImg) mImg.style.display = 'none';
-      $('camModalStatus').style.display = 'flex';
-      $('camModalStatus').textContent = '⚡ جاري فتح البث المباشر...';
+      showTheaterRing(wantHd ? 'جاري تحميل الدقة العالية HD...' : 'جاري فتح البث المباشر...', 2400, true);
     }
     $('camModal').style.display = 'flex';
     showTheaterHud(false);
@@ -1990,17 +2137,23 @@
 
   function closeCamModal() {
     if (!camModalState) return;
+    hideTheaterRing();
     if (theaterHudTimer) { clearTimeout(theaterHudTimer); theaterHudTimer = null; }
     if (mobTalkTarget) stopMobTalk(true);
     if (camModalState.player) {
       try { camModalState.player.stop(); } catch (_) { }
     }
     camModalState = null;
+    const mv = $('camModalVideo');
+    if (mv) { mv.controls = false; mv.muted = true; }
     $('camModal').classList.remove('immersive');
     $('camModal').classList.remove('hud-hidden');
     $('camModal').style.display = 'none';
     $('camPtzBar').style.display = 'none';
     if ($('camPlaybackBar')) $('camPlaybackBar').style.display = 'none';
+    if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'none';
+    if ($('camPbPrevMinBtn')) $('camPbPrevMinBtn').style.display = 'none';
+    if ($('camPbNextMinBtn')) $('camPbNextMinBtn').style.display = 'none';
     if ($('camAudioVolBar')) $('camAudioVolBar').style.display = 'none';
     if (!document.body.classList.contains('wall-fullscreen')) exitNativeFs();
     syncMobAudioUi();
@@ -2093,6 +2246,7 @@
             vid.style.display = 'block';
             if ($('camModalImg')) $('camModalImg').style.display = 'none';
             statusEl.style.display = 'none';
+            finishTheaterRing();
             $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · ${codec} · ${vid.videoWidth}×${vid.videoHeight}`;
             vid.play().catch(() => { });
           }
@@ -2226,6 +2380,7 @@
                 im.onload = () => {
                   im.style.display = 'block';
                   statusEl.style.display = 'none';
+                  finishTheaterRing();
                   $('camModalSub').textContent = `● LIVE ${wantHd ? 'HD' : 'SD'} · بث مباشر فائق التوافق`;
                   finish();
                 };
@@ -2234,7 +2389,11 @@
               } else if (slotIdx !== 0xff && pktType === 3 && im.style.display === 'none') {
                 try {
                   const eo = JSON.parse(dec.decode(acc.slice(off + 6, off + 6 + len)));
-                  if (eo && eo.error) statusEl.textContent = '⚠️ ' + eo.error;
+                  if (eo && eo.error) {
+                    hideTheaterRing();
+                    statusEl.style.display = 'flex';
+                    statusEl.textContent = '⚠️ ' + eo.error;
+                  }
                 } catch (_) { }
               }
               off += 6 + len;
@@ -3025,46 +3184,20 @@
     if (pbPresetBtn && camModalState && camModalState.tile) {
       const preset = pbPresetBtn.getAttribute('data-pb-preset');
       document.querySelectorAll('[data-pb-preset]').forEach((b) => b.classList.toggle('active', b === pbPresetBtn));
-      const pad2 = (n) => String(n).padStart(2, '0');
-      const fmtDt = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+      showTheaterHud(true);
       const nowD = new Date();
-      if ($('camPbDateInp')) $('camPbDateInp').value = fmtDt(nowD).slice(0, 10);
+      if ($('camPbDateInp')) $('camPbDateInp').value = mobFmtDt(nowD).slice(0, 10);
       let startD = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), 0, 0, 0);
       if (preset === '15m') startD = new Date(nowD.getTime() - 15 * 60 * 1000);
       else if (preset === '60m') startD = new Date(nowD.getTime() - 60 * 60 * 1000);
       else if (preset === '180m') startD = new Date(nowD.getTime() - 180 * 60 * 1000);
-      const listEl = $('camPbClipsList');
-      if (listEl) listEl.innerHTML = '<span style="font-size:11.5px;color:#94a3b8;">⏳ جاري البحث في التسجيلات...</span>';
-      try {
-        const res = await rpc('cctv_action', {
-          action: 'search_recordings',
-          payload: {
-            dvr_id: camModalState.tile.dvrId,
-            channel: camModalState.tile.channel,
-            start_time: fmtDt(startD),
-            end_time: fmtDt(nowD),
-          },
-        });
-        const items = (res && Array.isArray(res.items)) ? res.items : [];
-        if (listEl) {
-          if (!items.length) {
-            listEl.innerHTML = '<span style="font-size:11.5px;color:#fca5a5;">لا توجد تسجيلات في هذه الفترة</span>';
-          } else {
-            listEl.innerHTML = items.slice(-36).map((it) => {
-              const st = String(it.start_time || it.startTime || '');
-              const et = String(it.end_time || it.endTime || '');
-              const lbl = st.slice(11, 16) + ' ← ' + et.slice(11, 16);
-              return `<button type="button" class="mini-btn" style="white-space:nowrap;flex-shrink:0;" data-mob-clip-st="${esc(st)}" data-mob-clip-et="${esc(et)}">▶ ${esc(lbl)}</button>`;
-            }).join('');
-            if (preset !== 'today') {
-              const firstBtn = listEl.querySelector('[data-mob-clip-st]');
-              if (firstBtn) firstBtn.click();
-            }
-          }
-        }
-      } catch (err) {
-        if (listEl) listEl.innerHTML = `<span style="font-size:11.5px;color:#fca5a5;">تعذر البحث: ${esc(err.message || err)}</span>`;
+
+      // Instant streaming for 15m / 60m / 180m without waiting on DVR mediaFileFind!
+      if (preset !== 'today') {
+        const endD = new Date(Math.min(nowD.getTime(), startD.getTime() + 60000));
+        startMobilePlaybackStream(camModalState.tile, mobFmtDt(startD), mobFmtDt(endD));
       }
+      searchMobileRecordingsRange(camModalState.tile, mobFmtDt(startD), mobFmtDt(nowD), preset === 'today');
       return;
     }
 
@@ -3668,85 +3801,335 @@
     });
   })();
 
-  // Mobile Recording Playback Bar inside Camera Theater Modal
+  // Mobile Recording Playback Engine (Zero-Prebuffer fMP4/MSE + DHAV Turbo + -1m/+1m Stepper)
+  async function searchMobileRecordingsRange(tile, startStr, endStr, newestFirst) {
+    const listEl = $('camPbClipsList');
+    if (!tile || !listEl) return;
+    listEl.innerHTML = '<span style="font-size:11.5px;color:#94a3b8;white-space:nowrap;">⏳ جاري جلب قائمة التسجيلات...</span>';
+    try {
+      const res = await rpc('cctv_action', {
+        action: 'search_recordings',
+        payload: {
+          dvr_id: tile.dvrId,
+          channel: tile.channel,
+          start_time: startStr,
+          end_time: endStr,
+        },
+      });
+      const rawItems = (res && Array.isArray(res.items)) ? res.items : [];
+      if (!rawItems.length) {
+        listEl.innerHTML = '<span style="font-size:11.5px;color:#fca5a5;white-space:nowrap;">لا توجد مقاطع مفهرسة — يمكنك استخدام أزرار «قبل 15 د / قبل ساعة» للتشغيل المباشر</span>';
+        return;
+      }
+      const sliced = newestFirst ? rawItems.slice(-48).reverse() : rawItems.slice(0, 48);
+      listEl.innerHTML = sliced.map((it) => {
+        const st = String(it.start_time || it.startTime || '');
+        const et = String(it.end_time || it.endTime || '');
+        const lbl = st.slice(11, 16) + ' ← ' + et.slice(11, 16);
+        return `<button type="button" class="mini-btn pb-clip-pill" data-mob-clip-st="${esc(st)}" data-mob-clip-et="${esc(et)}">▶ ${esc(lbl)}</button>`;
+      }).join('');
+    } catch (e) {
+      listEl.innerHTML = `<span style="font-size:11.5px;color:#fca5a5;white-space:nowrap;">تعذر البحث: ${esc(e.message || e)}</span>`;
+    }
+  }
+
+  function startMobilePlaybackStream(tile, startTimeStr, endTimeStr) {
+    if (!tile || !camModalState) return;
+    if (camModalState.player) {
+      try { camModalState.player.stop(); } catch (_) { }
+      camModalState.player = null;
+    }
+    if (mobAudioTarget) stopMobAudio(true);
+    if (mobTalkTarget) stopMobTalk(true);
+
+    // Keep segments agile (60s default, max 90s) so Relay hits Ultra-Fast HTTP DHAV Direct Pipe (5x-13x faster) & 1ms RAM Cache!
+    const stDate = new Date(String(startTimeStr || '').replace(' ', 'T'));
+    const etDate = new Date(String(endTimeStr || startTimeStr || '').replace(' ', 'T'));
+    let safeEt = endTimeStr;
+    if (!isNaN(stDate.getTime()) && (isNaN(etDate.getTime()) || etDate.getTime() <= stDate.getTime() || (etDate.getTime() - stDate.getTime()) > 90000)) {
+      safeEt = mobFmtDt(new Date(stDate.getTime() + 60000));
+    }
+
+    const myEpoch = ++camModalState.epoch;
+    camModalState.playback = { startTime: startTimeStr, endTime: safeEt };
+
+    const base = activeBaseUrl.replace(/\/+$/, '');
+    const qsStream = new URLSearchParams({
+      dvr_id: String(tile.dvrId),
+      channel: String(tile.channel),
+      start_time: startTimeStr,
+      end_time: safeEt,
+      quality: 'fast',
+      _t: String(Date.now()),
+    });
+    const qsClip = new URLSearchParams({
+      dvr_id: String(tile.dvrId),
+      channel: String(tile.channel),
+      start_time: startTimeStr,
+      end_time: safeEt,
+      _t: String(Date.now()),
+    });
+    if (authToken) {
+      qsStream.set('token', authToken);
+      qsClip.set('token', authToken);
+    }
+    const streamUrl = base + '/api/cctv/playback-stream?' + qsStream.toString();
+    const clipUrl = base + '/api/cctv/clip?' + qsClip.toString();
+
+    const vid = $('camModalVideo');
+    const img = $('camModalImg');
+    const stEl = $('camModalStatus');
+    if (img) img.style.display = 'none';
+    if (stEl) stEl.style.display = 'none';
+    if ($('camModalSub')) $('camModalSub').textContent = '⏪ تسجيل: ' + startTimeStr.slice(11, 16) + ' - ' + safeEt.slice(11, 16);
+    if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'inline-flex';
+    if ($('camPbPrevMinBtn')) $('camPbPrevMinBtn').style.display = 'inline-flex';
+    if ($('camPbNextMinBtn')) $('camPbNextMinBtn').style.display = 'inline-flex';
+    showTheaterHud(true);
+    showTheaterRing('جاري استرجاع التسجيل...', 2800, true);
+
+    if (!vid) return;
+    vid.style.display = 'block';
+    vid.controls = true;
+    vid.playsInline = true;
+    vid.muted = false;
+    vid.onloadeddata = null;
+    vid.onerror = null;
+    try { vid.pause(); } catch (_) { }
+
+    let cancelled = false;
+    let started = false;
+    let fallbackRunning = false;
+    let msUrl = '';
+    let watchdog = null;
+    const ctrl = new AbortController();
+
+    const showPbError = (msg) => {
+      if (cancelled || !camModalState || camModalState.epoch !== myEpoch) return;
+      hideTheaterRing();
+      if (stEl) {
+        stEl.style.display = 'flex';
+        stEl.innerHTML = `<div style="padding:14px 18px;text-align:center;max-width:300px;line-height:1.55;">⚠️ ${esc(msg || 'لا توجد تسجيلات متاحة لهذه الدقيقة على جهاز الـ DVR')}</div>`;
+      }
+      toast('⚠️ ' + (msg || 'تعذر تشغيل التسجيل لهذه الفترة'));
+    };
+
+    const markPbPlaying = () => {
+      if (cancelled || started || !camModalState || camModalState.epoch !== myEpoch) return;
+      started = true;
+      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+      if (stEl) stEl.style.display = 'none';
+      finishTheaterRing();
+      try {
+        if (vid.buffered && vid.buffered.length > 0 && vid.currentTime < vid.buffered.start(0)) {
+          vid.currentTime = vid.buffered.start(0) + 0.04;
+        }
+      } catch (_) { }
+      const p = vid.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          if (cancelled) return;
+          try { vid.muted = true; vid.play().catch(() => { }); } catch (_) { }
+        });
+      }
+    };
+
+    const runNativeFallback = (useClipDirectly) => {
+      if (cancelled || fallbackRunning || !camModalState || camModalState.epoch !== myEpoch) return;
+      fallbackRunning = true;
+      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+      try { ctrl.abort(); } catch (_) { }
+      if (msUrl) { try { URL.revokeObjectURL(msUrl); } catch (_) { } msUrl = ''; }
+      let triedClip = Boolean(useClipDirectly);
+      vid.src = triedClip ? clipUrl : streamUrl;
+      vid.load();
+      vid.onloadeddata = markPbPlaying;
+      vid.oncanplay = markPbPlaying;
+      vid.onerror = () => {
+        if (cancelled) return;
+        if (!triedClip) {
+          triedClip = true;
+          if (theaterRingCtrl) theaterRingCtrl.setLabel('جاري المحاولة بالوضع الاحتياطي...');
+          vid.src = clipUrl;
+          vid.load();
+          return;
+        }
+        showPbError('لا توجد بيانات مسجلة في هذه الدقيقة أو أن بورت الاسترجاع مغلق بالفرع');
+      };
+    };
+
+    const playerObj = {
+      stop() {
+        cancelled = true;
+        if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+        try { ctrl.abort(); } catch (_) { }
+        try { vid.onloadeddata = null; vid.oncanplay = null; vid.onerror = null; } catch (_) { }
+        try { vid.pause(); } catch (_) { }
+        try { vid.removeAttribute('src'); vid.load(); } catch (_) { }
+        if (msUrl) { try { URL.revokeObjectURL(msUrl); } catch (_) { } msUrl = ''; }
+      },
+    };
+    camModalState.player = playerObj;
+
+    watchdog = setTimeout(() => {
+      if (!cancelled && !started && camModalState && camModalState.epoch === myEpoch) {
+        runNativeFallback(false);
+      }
+    }, 14000);
+
+    (async () => {
+      const MseCtor = window.MediaSource || window.ManagedMediaSource;
+      if (!MseCtor) {
+        runNativeFallback(false);
+        return;
+      }
+      try {
+        const resp = await fetch(streamUrl, {
+          method: 'GET',
+          headers: authToken ? { Authorization: 'Bearer ' + authToken } : {},
+          signal: ctrl.signal,
+        });
+        if (cancelled || fallbackRunning || !camModalState || camModalState.epoch !== myEpoch) return;
+        if (!resp.ok || !resp.body) {
+          let errMsg = 'تعذر استرجاع التسجيل (HTTP ' + resp.status + ')';
+          try {
+            const ej = await resp.json();
+            if (ej && ej.error) errMsg = ej.error;
+          } catch (_) { }
+          showPbError(errMsg);
+          return;
+        }
+
+        const isCached = resp.headers.get('X-Clip-Cached') === '1';
+        const mime = resp.headers.get('X-Codec-Mime') || 'video/mp4; codecs="avc1.4d401f"';
+        if (isCached || !MseCtor.isTypeSupported(mime)) {
+          try { resp.body.cancel(); } catch (_) { }
+          runNativeFallback(false);
+          return;
+        }
+
+        const ms = new MseCtor();
+        msUrl = URL.createObjectURL(ms);
+        vid.src = msUrl;
+        await new Promise((resolve, reject) => {
+          const tm = setTimeout(() => reject(new Error('sourceopen timeout')), 3500);
+          ms.addEventListener('sourceopen', () => { clearTimeout(tm); resolve(); }, { once: true });
+        });
+        if (cancelled || fallbackRunning) return;
+
+        const sb = ms.addSourceBuffer(mime);
+        sb.mode = 'segments';
+        const queue = [];
+        let appending = false;
+        let streamEnded = false;
+
+        const pump = () => {
+          if (cancelled || fallbackRunning || ms.readyState !== 'open' || appending || sb.updating) return;
+          if (!queue.length) {
+            if (streamEnded) {
+              try { ms.endOfStream(); } catch (_) { }
+            }
+            return;
+          }
+          appending = true;
+          let chunk;
+          if (queue.length === 1) chunk = queue.shift();
+          else {
+            let total = 0;
+            for (let i = 0; i < queue.length; i++) total += queue[i].byteLength;
+            chunk = new Uint8Array(total);
+            let off = 0;
+            while (queue.length) { const p = queue.shift(); chunk.set(p, off); off += p.byteLength; }
+          }
+          try { sb.appendBuffer(chunk); } catch (_) { appending = false; }
+        };
+
+        sb.addEventListener('updateend', () => {
+          appending = false;
+          if (!started && vid.buffered && vid.buffered.length > 0) {
+            const span = vid.buffered.end(0) - vid.buffered.start(0);
+            if (span >= 0.15 || vid.readyState >= 2) markPbPlaying();
+          }
+          pump();
+        });
+        vid.addEventListener('canplay', markPbPlaying, { once: true });
+
+        const reader = resp.body.getReader();
+        let totalBytes = 0;
+        while (!cancelled && !fallbackRunning && camModalState && camModalState.epoch === myEpoch) {
+          const { done, value } = await reader.read();
+          if (done) {
+            streamEnded = true;
+            pump();
+            break;
+          }
+          if (value && value.byteLength) {
+            totalBytes += value.byteLength;
+            queue.push(value);
+            pump();
+          }
+        }
+        if (!cancelled && !started && totalBytes === 0) {
+          showPbError('لم يُرسل جهاز الـ DVR أي فيديو مسجل في هذه الفترة');
+        }
+      } catch (err) {
+        if (cancelled || fallbackRunning || (err && err.name === 'AbortError')) return;
+        runNativeFallback(false);
+      }
+    })();
+  }
+
+  function stepMobilePlayback(deltaSec) {
+    if (!camModalState || !camModalState.tile || !camModalState.playback) return;
+    const baseD = new Date(String(camModalState.playback.startTime || '').replace(' ', 'T'));
+    if (isNaN(baseD.getTime())) return;
+    const nextMs = Math.min(Date.now() - 15000, baseD.getTime() + deltaSec * 1000);
+    const nextSt = new Date(nextMs);
+    const nextEt = new Date(Math.min(Date.now(), nextMs + 60000));
+    startMobilePlaybackStream(camModalState.tile, mobFmtDt(nextSt), mobFmtDt(nextEt));
+  }
+
   on('camPlaybackToggleBtn', 'click', () => {
     const pb = $('camPlaybackBar');
     if (!pb) return;
     const show = pb.style.display === 'none';
     pb.style.display = show ? 'flex' : 'none';
-    if (show && $('camPbDateInp') && !$('camPbDateInp').value) {
-      $('camPbDateInp').value = new Date().toISOString().slice(0, 10);
-    }
-  });
-  on('camPbSearchBtn', 'click', async () => {
-    if (!camModalState || !camModalState.tile) return;
-    const dayStr = ($('camPbDateInp') && $('camPbDateInp').value) || new Date().toISOString().slice(0, 10);
-    const listEl = $('camPbClipsList');
-    if (listEl) listEl.innerHTML = '<span style="font-size:11.5px;color:#94a3b8;">⏳ جاري البحث في تسجيلات الهارد...</span>';
-    try {
-      const res = await rpc('cctv_action', {
-        action: 'search_recordings',
-        payload: {
-          dvr_id: camModalState.tile.dvrId,
-          channel: camModalState.tile.channel,
-          start_time: dayStr + ' 00:00:00',
-          end_time: dayStr + ' 23:59:59',
-        },
-      });
-      const items = (res && Array.isArray(res.items)) ? res.items : [];
-      if (!listEl) return;
-      if (!items.length) {
-        listEl.innerHTML = '<span style="font-size:11.5px;color:#fca5a5;">لا توجد تسجيلات محفوظة لهذا اليوم</span>';
-        return;
+    showTheaterHud(show);
+    if (show && camModalState && camModalState.tile) {
+      const todayStr = mobFmtDt(new Date()).slice(0, 10);
+      if ($('camPbDateInp') && !$('camPbDateInp').value) {
+        $('camPbDateInp').value = todayStr;
       }
-      listEl.innerHTML = items.slice(0, 48).map((it) => {
-        const st = String(it.start_time || it.startTime || '');
-        const et = String(it.end_time || it.endTime || '');
-        const lbl = st.slice(11, 16) + ' ← ' + et.slice(11, 16);
-        return `<button type="button" class="mini-btn" style="white-space:nowrap;flex-shrink:0;" data-mob-clip-st="${esc(st)}" data-mob-clip-et="${esc(et)}">▶ ${esc(lbl)}</button>`;
-      }).join('');
-    } catch (e) {
-      if (listEl) listEl.innerHTML = `<span style="font-size:11.5px;color:#fca5a5;">تعذر البحث: ${esc(e.message || e)}</span>`;
+      const listEl = $('camPbClipsList');
+      if (listEl && !listEl.querySelector('[data-mob-clip-st]')) {
+        const dayVal = ($('camPbDateInp') && $('camPbDateInp').value) || todayStr;
+        searchMobileRecordingsRange(camModalState.tile, dayVal + ' 00:00:00', dayVal + ' 23:59:59', true);
+      }
     }
   });
+  on('camPbSearchBtn', 'click', () => {
+    if (!camModalState || !camModalState.tile) return;
+    const dayStr = ($('camPbDateInp') && $('camPbDateInp').value) || mobFmtDt(new Date()).slice(0, 10);
+    searchMobileRecordingsRange(camModalState.tile, dayStr + ' 00:00:00', dayStr + ' 23:59:59', true);
+  });
+  on('camPbPrevMinBtn', 'click', () => stepMobilePlayback(-60));
+  on('camPbNextMinBtn', 'click', () => stepMobilePlayback(60));
   on('camPbBackLiveBtn', 'click', () => {
     if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'none';
+    if ($('camPbPrevMinBtn')) $('camPbPrevMinBtn').style.display = 'none';
+    if ($('camPbNextMinBtn')) $('camPbNextMinBtn').style.display = 'none';
     const vid = $('camModalVideo');
-    if (vid) vid.controls = false;
+    if (vid) { vid.controls = false; vid.muted = true; }
     if (camModalState) openCamModal(camModalState.tiles, camModalState.index, camModalState.hd);
   });
   document.addEventListener('click', (e) => {
     const t = (e.target && e.target.nodeType === 3) ? e.target.parentElement : e.target;
     const clipBtn = t && t.closest && t.closest('[data-mob-clip-st]');
     if (!clipBtn || !camModalState || !camModalState.tile) return;
+    document.querySelectorAll('#camPbClipsList .pb-clip-pill').forEach((b) => b.classList.toggle('active', b === clipBtn));
     const st = clipBtn.getAttribute('data-mob-clip-st');
     const et = clipBtn.getAttribute('data-mob-clip-et');
-    if (camModalState.player) {
-      try { camModalState.player.stop(); } catch (_) { }
-      camModalState.player = null;
-    }
-    const qs = new URLSearchParams({
-      dvr_id: String(camModalState.tile.dvrId),
-      channel: String(camModalState.tile.channel),
-      start_time: st,
-      end_time: et,
-    });
-    if (authToken) qs.set('token', authToken);
-    const clipUrl = activeBaseUrl.replace(/\/+$/, '') + '/api/cctv/clip?' + qs.toString();
-    const vid = $('camModalVideo');
-    const img = $('camModalImg');
-    const stEl = $('camModalStatus');
-    if (img) img.style.display = 'none';
-    if (stEl) stEl.style.display = 'none';
-    if (vid) {
-      vid.style.display = 'block';
-      vid.controls = true;
-      vid.muted = false;
-      vid.src = clipUrl;
-      vid.play().catch(() => { });
-    }
-    if ($('camModalSub')) $('camModalSub').textContent = '⏪ تسجيل: ' + st.slice(11, 16) + ' - ' + et.slice(11, 16);
-    if ($('camPbBackLiveBtn')) $('camPbBackLiveBtn').style.display = 'inline-flex';
+    startMobilePlaybackStream(camModalState.tile, st, et);
   });
 
   // Touch Pinch-to-Zoom & Swipe on Theater Stage
