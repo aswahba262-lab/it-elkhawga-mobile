@@ -1357,9 +1357,24 @@
                     st.failed = true;
                     startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
                   } else if (!st.playing) {
-                    if (st.ring) { st.ring.stop(); st.ring = null; }
-                    if (st.dot) st.dot.style.background = '#ef4444';
-                    if (st.msg) st.msg.textContent = '📵 ' + (errObj.error || 'بلا إشارة');
+                    // Self-heal transient RTSP port/socket hiccups automatically (fall back to live snapshot poll + retry once)
+                    st.transientRetries = (st.transientRetries || 0) + 1;
+                    if (st.transientRetries <= 1 && !st.fallbackRunning) {
+                      st.fallbackRunning = true;
+                      if (st.ring) st.ring.setLabel('جاري إعادة الاتصال...');
+                      startFallbackSnapshotLoop(st, boundEpoch, () => cancelled);
+                      setTimeout(() => {
+                        if (!cancelled && boundEpoch === camEpoch && !st.playing) {
+                          if (st.ring) { st.ring.stop(); st.ring = null; }
+                          if (st.dot) st.dot.style.background = '#ef4444';
+                          if (st.msg) st.msg.textContent = '📵 ' + (errObj.error || 'تعذر الاتصال حالياً');
+                        }
+                      }, 7500);
+                    } else {
+                      if (st.ring) { st.ring.stop(); st.ring = null; }
+                      if (st.dot) st.dot.style.background = '#ef4444';
+                      if (st.msg) st.msg.textContent = '📵 ' + (errObj.error || 'بلا إشارة');
+                    }
                   }
                 }
               }
@@ -1416,6 +1431,7 @@
         const f = res && res.frames && res.frames[st.tile.key];
         if (f && f.ok && f.image) {
           if (f.latest_seq) sinceSeq = Number(f.latest_seq);
+          st.playing = true;
           st.img.src = 'data:' + (f.mime || 'image/jpeg') + ';base64,' + f.image;
           st.img.style.display = 'block';
           if (st.ring) {
@@ -1452,8 +1468,20 @@
     if (!mobAudioCtx || mobAudioCtx.state === 'closed') {
       mobAudioCtx = new Ctx();
       mobAudioGain = mobAudioCtx.createGain();
-      mobAudioGain.gain.value = mobAudioVolume;
-      mobAudioGain.connect(mobAudioCtx.destination);
+      mobAudioGain.gain.value = mobTalkTarget ? Math.min(mobAudioVolume, 0.95) : mobAudioVolume;
+      if (typeof mobAudioCtx.createDynamicsCompressor === 'function') {
+        const lim = mobAudioCtx.createDynamicsCompressor();
+        lim.threshold.value = -3;
+        lim.knee.value = 6;
+        lim.ratio.value = 12;
+        lim.attack.value = 0.002;
+        lim.release.value = 0.08;
+        mobAudioGain.connect(lim);
+        lim.connect(mobAudioCtx.destination);
+        mobAudioCtx._itkLimiter = lim;
+      } else {
+        mobAudioGain.connect(mobAudioCtx.destination);
+      }
     }
     if (mobAudioCtx.state === 'suspended') {
       mobAudioCtx.resume().catch(() => { });
@@ -1531,8 +1559,12 @@
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     for (let i = 0; i < cnt; i++) chD[i] = dv.getInt16(i * 2, true) / 32768;
     const nowC = mobAudioCtx.currentTime;
-    if (mobAudioNextTime < nowC + 0.06) mobAudioNextTime = nowC + 0.42;
-    else if (mobAudioNextTime > nowC + 2.2) mobAudioNextTime = nowC + 0.46;
+    const jumped = (mobAudioNextTime < nowC + 0.03) || (mobAudioNextTime > nowC + 1.8);
+    if (jumped) {
+      mobAudioNextTime = nowC + 0.28;
+      const ramp = Math.min(64, cnt);
+      for (let i = 0; i < ramp; i++) chD[i] *= (i / ramp);
+    }
     const src = mobAudioCtx.createBufferSource();
     src.buffer = ab;
     src.connect(mobAudioGain);
@@ -1558,6 +1590,17 @@
     if (mBtn && camModalState && camModalState.tile) {
       if (isScopedNow && !currentScopePerms.allow_audio) {
         mBtn.style.display = 'none';
+        if (vBar) vBar.style.display = 'none';
+      } else if (camModalState.playback) {
+        // In Playback mode: control the RECORDED video's audio (never Live mic!)
+        const pbVid = $('camModalVideo');
+        const pbSoundOn = Boolean(pbVid && !pbVid.muted);
+        mBtn.style.display = 'inline-flex';
+        mBtn.innerHTML = pbSoundOn
+          ? '<span class="td-ico">🔊</span><span class="td-lbl">كتم</span>'
+          : '<span class="td-ico">🔇</span><span class="td-lbl">صوت</span>';
+        mBtn.style.background = pbSoundOn ? 'rgba(16,185,129,0.9)' : '';
+        mBtn.style.color = pbSoundOn ? '#ffffff' : '#34d399';
         if (vBar) vBar.style.display = 'none';
       } else {
         mBtn.style.display = 'inline-flex';
@@ -1674,6 +1717,9 @@
       try { mobTalkCtx.close(); } catch (_) { }
     }
     mobTalkCtx = null;
+    if (mobAudioGain) {
+      mobAudioGain.gain.value = mobAudioVolume;
+    }
     syncMobAudioUi();
     if (notifyServer && prev) {
       rpc('cctv_action', { action: 'talk_stop', payload: { dvr_id: prev.dvrId } }).catch(() => { });
@@ -1682,6 +1728,10 @@
 
   async function toggleMobTalk(tile) {
     if (!tile) return;
+    if (camModalState && camModalState.playback) {
+      toast('⏪ أنت تشاهد تسجيلاً قديماً — اضغط «🔴 مباشر» أولاً للتحدث الحي');
+      return;
+    }
     if (String(currentRole || '').toLowerCase() === 'viewer') {
       toast('صلاحية المشاهد فقط لا تسمح بالتحدث عبر الكاميرات');
       return;
@@ -1692,12 +1742,22 @@
       return;
     }
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      toast('🔒 يرجى تثبيت آخر تحديث APK v1.9.3 لتفعيل صلاحية مايكروفون الهاتف');
+      toast('🔒 يرجى تثبيت آخر تحديث APK لتفعيل صلاحية مايكروفون الهاتف');
       return;
     }
 
     stopMobTalk(true);
-    if (mobAudioTarget) stopMobAudio(true);
+
+    // Pre-unlock WebAudio contexts synchronously inside tap gesture BEFORE any await!
+    let preTalkCtx = null;
+    try {
+      const CtxPre = window.AudioContext || window.webkitAudioContext;
+      if (CtxPre) {
+        preTalkCtx = new CtxPre();
+        if (preTalkCtx.state === 'suspended') preTalkCtx.resume().catch(() => { });
+      }
+    } catch (_) { }
+    try { ensureMobAudioContext(); } catch (_) { }
 
     let stream;
     try {
@@ -1705,13 +1765,16 @@
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
     } catch (e) {
-      toast('⚠️ يرجى السماح بصلاحية المايكروفون للتطبيق (أو تثبيت تحديث APK v1.9.3)');
+      if (preTalkCtx && preTalkCtx.state !== 'closed') { try { preTalkCtx.close(); } catch (_) { } }
+      toast('⚠️ يرجى السماح بصلاحية المايكروفون للتطبيق من إعدادات الهاتف');
       return;
     }
 
     const myEpoch = ++mobTalkEpoch;
     mobTalkTarget = { dvrId: tile.dvrId, channel: tile.channel, label: tile.dvrName + ' · ' + tile.label };
     mobTalkStream = stream;
+    // Gentle echo-safe ducking while talking in Full-Duplex
+    if (mobAudioGain) mobAudioGain.gain.value = Math.min(mobAudioVolume, 0.95);
     syncMobAudioUi();
 
     try {
@@ -1722,18 +1785,20 @@
       if (myEpoch !== mobTalkEpoch) return;
       if (!stRes || !stRes.ok) {
         stopMobTalk(false);
+        if (preTalkCtx && preTalkCtx.state !== 'closed') { try { preTalkCtx.close(); } catch (_) { } }
         toast((stRes && stRes.error) || 'هذه الكاميرا لا تدعم التحدث الصوتي حالياً');
         return;
       }
     } catch (err) {
       stopMobTalk(false);
+      if (preTalkCtx && preTalkCtx.state !== 'closed') { try { preTalkCtx.close(); } catch (_) { } }
       toast('تعذر فتح التحدث: ' + (err.message || err));
       return;
     }
 
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new Ctx();
+      const ctx = (preTalkCtx && preTalkCtx.state !== 'closed') ? preTalkCtx : new Ctx();
       if (ctx.state === 'suspended') ctx.resume().catch(() => { });
       const src = ctx.createMediaStreamSource(stream);
       const proc = ctx.createScriptProcessor(4096, 1, 1);
@@ -1786,7 +1851,11 @@
         }
       };
 
-      toast('🎙️ المايك مفتوح — تحدث الآن مع الموظفين عبر الكاميرا');
+      // Full-Duplex Intercom: auto-open live camera audio if not already listening so you hear the employee live!
+      if (!isMobAudioPlaying(tile.dvrId, tile.channel) && (!isMobScopedRole() || currentScopePerms.allow_audio)) {
+        toggleMobAudio(tile);
+      }
+      toast('🎙️🔊 المايك والصوت مفتوحان معاً — تحدث واسمع الموظف الآن');
     } catch (e) {
       stopMobTalk(true);
       toast('تعذر تشغيل المايكروفون: ' + (e.message || e));
@@ -1803,8 +1872,8 @@
       try {
         if (mobAudioGain) mobAudioGain.disconnect();
         mobAudioGain = mobAudioCtx.createGain();
-        mobAudioGain.gain.value = mobAudioVolume;
-        mobAudioGain.connect(mobAudioCtx.destination);
+        mobAudioGain.gain.value = mobTalkTarget ? Math.min(mobAudioVolume, 0.95) : mobAudioVolume;
+        mobAudioGain.connect(mobAudioCtx._itkLimiter || mobAudioCtx.destination);
       } catch (_) { }
     }
     syncMobAudioUi();
@@ -3604,8 +3673,18 @@
   });
   on('camModalClose', 'click', closeCamModal);
   on('camModalAudioBtn', 'click', () => {
-    if (mobTalkTarget) stopMobTalk(true);
-    if (camModalState && camModalState.tile) toggleMobAudio(camModalState.tile);
+    if (!camModalState || !camModalState.tile) return;
+    if (camModalState.playback) {
+      const vid = $('camModalVideo');
+      if (vid) {
+        vid.muted = !vid.muted;
+        if (!vid.muted) vid.play().catch(() => { });
+        toast(vid.muted ? '🔇 تم كتم صوت التسجيل' : '🔊 تم فتح صوت التسجيل');
+      }
+      syncMobAudioUi();
+      return;
+    }
+    toggleMobAudio(camModalState.tile);
   });
   on('camModalTalkBtn', 'click', () => {
     if (camModalState && camModalState.tile) toggleMobTalk(camModalState.tile);
@@ -3893,8 +3972,10 @@
     vid.controls = true;
     vid.playsInline = true;
     vid.muted = false;
+    vid.onvolumechange = () => syncMobAudioUi();
     vid.onloadeddata = null;
     vid.onerror = null;
+    syncMobAudioUi();
     try { vid.pause(); } catch (_) { }
 
     let cancelled = false;
