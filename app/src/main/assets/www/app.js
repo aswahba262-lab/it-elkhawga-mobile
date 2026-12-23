@@ -3926,7 +3926,7 @@
       eb.style.display = 'block';
     }
     btn.disabled = false;
-    btn.textContent = '🔐 تسجيل الدخول';
+    btn.textContent = 'تسجيل الدخول';
   });
 
   // --- Mobile Full Dahua DVR Remote Control Sheet ---
@@ -4321,46 +4321,18 @@
     }
   })();
 
-  // --- ELKHAWAGA Spatial Mobile OS Widget Enhancer (Bundled in app.js for 100% OTA compatibility) ---
+  // --- ELKHAWAGA Spatial Mobile OS Widget Enhancer (Clean Login — no redundant clock or duplicate footer!) ---
   function mountMobileLockScreen() {
     var ls = document.getElementById('loginScreen');
-    var card = ls ? ls.querySelector('.login-card') : null;
-    if (!ls || !card || document.getElementById('mobSpLockHero')) return;
-
+    if (!ls || ls.querySelector('.mob-sp-lock-rings')) return;
     var rings = document.createElement('div');
     rings.className = 'mob-sp-lock-rings mob-spatial-only';
     rings.innerHTML = '<div class="r1"></div><div class="r2"></div>';
     ls.insertBefore(rings, ls.firstChild);
-
-    var hero = document.createElement('div');
-    hero.id = 'mobSpLockHero';
-    hero.className = 'mob-sp-lock-hero mob-spatial-only';
-    hero.innerHTML =
-      '<div class="mob-sp-lock-pill" dir="ltr">🛡️ ELKHAWAGA SPATIAL MOBILE</div>' +
-      '<div class="mob-sp-lock-time" id="mobSpLockClock" dir="ltr">--:--</div>' +
-      '<div class="mob-sp-lock-date" id="mobSpLockDate">--</div>';
-    ls.insertBefore(hero, card);
-
-    var foot = document.createElement('div');
-    foot.className = 'mob-sp-lock-foot mob-spatial-only';
-    foot.innerHTML = '© شركة الخواجة (ELKHAWAGA) · تطوير م. أحمد وهبة (<span dir="ltr">Eng. Ahmed Wahba</span>)';
-    ls.appendChild(foot);
-
-    syncMobileLockClock();
   }
 
   function syncMobileLockClock() {
-    var now = new Date();
-    var c = document.getElementById('mobSpLockClock');
-    if (c) c.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
-    var d = document.getElementById('mobSpLockDate');
-    if (d) {
-      try {
-        d.textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
-      } catch (e) {
-        d.textContent = now.toDateString();
-      }
-    }
+    // Removed clock clutter from login screen by executive design preference
   }
 
   function mountMobileRadar() {

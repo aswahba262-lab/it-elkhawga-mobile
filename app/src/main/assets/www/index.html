@@ -10,40 +10,49 @@
   <!-- شاشة تسجيل الدخول التنفيذية المخصصة للموبايل -->
   <div id="loginScreen" class="login-screen">
     <div class="login-card">
-      <button type="button" id="openServerCfgBtn" class="login-gear-btn" title="إعدادات عنوان السيرفر (تلقائي LAN / سحابي)" aria-label="إعدادات السيرفر">⚙️</button>
+      <button type="button" id="openServerCfgBtn" class="login-gear-btn" title="إعدادات السيرفر" aria-label="إعدادات السيرفر">⚙️</button>
       <div class="login-brand">
-        <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
-        <div>
-          <div class="brand-kicker" dir="ltr">ELKHAWAGA EXECUTIVE · v2.0</div>
-          <h1 class="brand-title">منظومة المتابعة الذكية</h1>
+        <div class="login-logo-frame">
+          <img src="logo.png" alt="ELKHAWAGA" class="brand-logo" onerror="this.style.display='none'" />
         </div>
       </div>
 
-      <div id="loginConnBadge" class="conn-pill checking">⏳ جاري الاتصال التلقائي بالسيرفر...</div>
+      <div id="loginConnBadge" class="conn-pill checking">⏳ جاري الاتصال بالسيرفر...</div>
 
-      <form id="loginForm" autocomplete="on">
-        <label class="field-lbl" for="loginUser">اسم المستخدم</label>
-        <input type="text" id="loginUser" class="inp" placeholder="أدخل اسم المستخدم" autocomplete="username" required />
-
-        <div class="between-row" style="margin:10px 0 5px;">
-          <label class="field-lbl" for="loginPass" style="margin:0;">كلمة المرور</label>
-          <button type="button" id="loginPassToggleBtn" class="login-eye-btn">👁️ إظهار</button>
+      <form id="loginForm" autocomplete="on" class="login-form-clean">
+        <div class="login-field-group">
+          <label class="field-lbl" for="loginUser">اسم المستخدم</label>
+          <input type="text" id="loginUser" class="inp" placeholder="أدخل اسم المستخدم" autocomplete="username" required />
         </div>
-        <input type="password" id="loginPass" class="inp" placeholder="أدخل كلمة المرور" autocomplete="current-password" required />
+
+        <div class="login-field-group">
+          <div class="between-row" style="margin-bottom:6px;">
+            <label class="field-lbl" for="loginPass" style="margin:0;">كلمة المرور</label>
+            <button type="button" id="loginPassToggleBtn" class="login-eye-btn">👁️ إظهار</button>
+          </div>
+          <input type="password" id="loginPass" class="inp" placeholder="أدخل كلمة المرور" autocomplete="current-password" required />
+        </div>
 
         <label class="chk-row">
           <input type="checkbox" id="loginRemember" checked />
-          <span>البقاء قيد تسجيل الدخول على هذا الهاتف</span>
+          <span>البقاء قيد تسجيل الدخول</span>
         </label>
 
         <div id="loginError" class="err-box" style="display:none;"></div>
 
-        <button type="submit" id="loginSubmitBtn" class="btn btn-gold btn-block login-submit-pro">🔐 دخول آمن</button>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-gold btn-block login-submit-pro">تسجيل الدخول</button>
       </form>
 
-      <div class="mob-dev-credit-pill">
-        ⚡ هندسة وتطوير: <strong>م. أحمد وهبة</strong> · <span dir="ltr">Eng. Ahmed Wahba</span>
+      <div class="mob-dev-sig" dir="ltr">
+        <span>Developer</span>
+        <span class="dev-dot">·</span>
+        <strong>Ahmed Wahba</strong>
       </div>
+    </div>
+
+    <div class="login-legal-foot" dir="ltr">
+      <div>© 2026 ELKHAWAGA. All Rights Reserved.</div>
+      <div class="legal-sub">Exclusive Property of ELKHAWAGA Company</div>
     </div>
   </div>
 
@@ -244,10 +253,9 @@
             <button type="button" class="quick-btn" data-jump-tab="biometrics">👆 حركات البصمة</button>
           </div>
         </div>
-        <div class="mob-dev-credit-card">
-          <div style="font-size:12px;font-weight:900;color:#F6CF86;">⚡ تصميم وهندسة وتطوير المنظومة</div>
-          <div style="font-size:13px;font-weight:900;color:#F8FAFC;margin-top:2px;">م. أحمد وهبة · <span dir="ltr" style="color:#EAC089;">Eng. Ahmed Wahba</span></div>
-          <div style="font-size:10.5px;color:#94A3B8;margin-top:2px;" dir="ltr">IT Department · ELKHAWAGA Executive Suite v2.0.0</div>
+        <div class="mob-legal-card" dir="ltr">
+          <div class="mlc-main">© 2026 ELKHAWAGA. All Rights Reserved.</div>
+          <div class="mlc-sub">Proprietary Software — Owned by ELKHAWAGA · v2.0.1</div>
         </div>
       </section>
     </main>
@@ -417,13 +425,13 @@
       <div style="margin-top:12px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <div>
           <div style="font-size:12px;font-weight:700;color:#f8fafc;">✨ التحديث التلقائي المباشر (OTA)</div>
-          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v2.0.0 (#2000)</div>
+          <div id="otaVerInfoLbl" style="font-size:11px;color:#94a3b8;margin-top:2px;" dir="ltr">v2.0.1 (#2001)</div>
         </div>
         <button type="button" id="checkOtaNowBtn" class="mini-btn" style="border-color:rgba(251,191,36,0.5);color:#fbbf24;">🔄 فحص الآن</button>
       </div>
 
-      <div class="mob-dev-credit-pill" style="margin-top:10px;">
-        👨‍💻 تطوير: <strong>م. أحمد وهبة</strong> · <span dir="ltr">Eng. Ahmed Wahba</span>
+      <div class="mob-legal-mini" dir="ltr">
+        © 2026 ELKHAWAGA · All Rights Reserved
       </div>
 
       <div style="display:flex;gap:8px;margin-top:14px;">
