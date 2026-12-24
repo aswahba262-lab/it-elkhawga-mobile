@@ -2592,6 +2592,7 @@
         const rdId = String(d.rustdesk_id || '').trim();
         const rdPw = String(d.rustdesk_password || 'KH2027kh').trim();
 
+        const isOwner = isMobExecutiveOwner();
         if (document.documentElement.getAttribute('data-ui-skin') === 'executive') {
           const ramPct = Number(d.ram_used_pct || 0);
           const diskTot = Number(d.disk_total_gb || 0);
@@ -2615,21 +2616,26 @@
               `<div class="mob-sp-bar-item"><span>C: ${diskTot ? (diskFree + 'G حر') : '—'}</span><div class="mob-sp-track"><i style="width:${Math.min(100, diskUsedPct)}%;background:${diskFree < 12 && diskTot ? '#ef4444' : '#EAC089'}"></i></div></div>` +
               `</div>`
               : '') +
-            `<div class="mob-sp-toggles-row">` +
-            `<div class="mob-sp-swwrap">` +
-            `<span>${d.blocked ? '🔒 النت مقفول' : '🌐 النت مفتوح'}</span>` +
-            `<button type="button" class="mob-ios-sw ${isOpen ? 'on' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.blocked ? 'unblock' : 'block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
-            `</div>` +
-            `<div class="mob-sp-swwrap">` +
-            `<span>${d.usb_blocked ? '🔌 USB محمي' : '🔓 USB مفتوح'}</span>` +
-            `<button type="button" class="mob-ios-sw ${d.usb_blocked ? 'gold' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
-            `</div>` +
-            `</div>` +
-            `<div class="mob-sp-pills-row">` +
-            `<button type="button" class="mob-sp-act" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
-            `<button type="button" class="mob-sp-act" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
-            (rdId ? `<button type="button" class="mob-sp-act gold" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>` : '') +
-            `</div>` +
+            (isOwner
+              ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">${netB}${usbB}</div>` +
+                `<div class="mob-sp-pills-row">` +
+                `<button type="button" class="mob-sp-act gold" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 عرض شاشة الموظف</button>` +
+                `</div>`
+              : `<div class="mob-sp-toggles-row">` +
+                `<div class="mob-sp-swwrap">` +
+                `<span>${d.blocked ? '🔒 النت مقفول' : '🌐 النت مفتوح'}</span>` +
+                `<button type="button" class="mob-ios-sw ${isOpen ? 'on' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.blocked ? 'unblock' : 'block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
+                `</div>` +
+                `<div class="mob-sp-swwrap">` +
+                `<span>${d.usb_blocked ? '🔌 USB محمي' : '🔓 USB مفتوح'}</span>` +
+                `<button type="button" class="mob-ios-sw ${d.usb_blocked ? 'gold' : ''}" ${!d.online ? 'disabled' : ''} data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}"></button>` +
+                `</div>` +
+                `</div>` +
+                `<div class="mob-sp-pills-row">` +
+                `<button type="button" class="mob-sp-act" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
+                `<button type="button" class="mob-sp-act" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
+                (rdId ? `<button type="button" class="mob-sp-act gold" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>` : '') +
+                `</div>`) +
             `</div>`
           );
         }
@@ -2642,14 +2648,14 @@
           `</div>` +
           `<div class="dev-meta">🏢 ${esc(grp)} · 💻 ${esc(d.hostname || '—')} · 🌐 <span dir="ltr">${esc(d.ip || '—')}</span></div>` +
           `<div class="act-row">` +
-          `<button type="button" class="act-btn lock" data-dev-cmd="block" data-id="${esc(id)}" data-src="${d._src}">🔒 قفل النت</button>` +
-          `<button type="button" class="act-btn unlock" data-dev-cmd="unblock" data-id="${esc(id)}" data-src="${d._src}">🌐 فتح النت</button>` +
-          `<button type="button" class="act-btn" data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}">${d.usb_blocked ? '🔓 فتح USB' : '🔌 قفل USB'}</button>` +
-          `<button type="button" class="act-btn" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
-          `<button type="button" class="act-btn" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
-          (rdId
-            ? `<button type="button" class="act-btn" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>`
-            : '') +
+          (isOwner
+            ? `<button type="button" class="act-btn" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 عرض شاشة الموظف</button>`
+            : `<button type="button" class="act-btn lock" data-dev-cmd="block" data-id="${esc(id)}" data-src="${d._src}">🔒 قفل النت</button>` +
+              `<button type="button" class="act-btn unlock" data-dev-cmd="unblock" data-id="${esc(id)}" data-src="${d._src}">🌐 فتح النت</button>` +
+              `<button type="button" class="act-btn" data-dev-cmd="${d.usb_blocked ? 'usb_unblock' : 'usb_block'}" data-id="${esc(id)}" data-src="${d._src}">${d.usb_blocked ? '🔓 فتح USB' : '🔌 قفل USB'}</button>` +
+              `<button type="button" class="act-btn" data-dev-shot="${esc(id)}" data-title="${esc(title)}" data-src="${d._src}">📸 شاشة</button>` +
+              `<button type="button" class="act-btn" data-dev-cmd="optimize_pc" data-id="${esc(id)}" data-src="${d._src}">🧹 تسريع</button>` +
+              (rdId ? `<button type="button" class="act-btn" data-rd-id="${esc(rdId)}" data-rd-pw="${esc(rdPw)}">🛠️ RustDesk</button>` : '')) +
           `</div>` +
           `</div>`
         );
@@ -2665,22 +2671,26 @@
       return;
     }
 
+    const isOwner = isMobExecutiveOwner();
     box.innerHTML = groupsList
       .map((g) => {
         const gid = g.group_id || g.id;
         const count = devicesList.filter((d) => d.group_id === gid).length;
+        const onCnt = devicesList.filter((d) => d.group_id === gid && d.online).length;
         return (
           `<div class="card">` +
           `<div class="card-head-row">` +
           `<div class="dev-title">🏢 ${esc(g.name)}</div>` +
-          `<span class="badge blue">${count} جهاز</span>` +
+          `<span class="badge blue">${onCnt}/${count} جهاز</span>` +
           `</div>` +
-          `<div class="act-row">` +
-          `<button type="button" class="act-btn lock" data-grp-cmd="block" data-gid="${esc(gid)}">🔒 قفل الفرع</button>` +
-          `<button type="button" class="act-btn unlock" data-grp-cmd="unblock" data-gid="${esc(gid)}">🌐 فتح الفرع</button>` +
-          `<button type="button" class="act-btn" data-grp-cmd="usb_block" data-gid="${esc(gid)}">🔌 قفل USB</button>` +
-          `<button type="button" class="act-btn" data-grp-msg="${esc(gid)}" data-gname="${esc(g.name)}">📢 رسالة للفرع</button>` +
-          `</div>` +
+          (isOwner
+            ? `<div class="dev-meta">🛡️ وضع المتابعة الآمن للمالك</div>`
+            : `<div class="act-row">` +
+              `<button type="button" class="act-btn lock" data-grp-cmd="block" data-gid="${esc(gid)}">🔒 قفل الفرع</button>` +
+              `<button type="button" class="act-btn unlock" data-grp-cmd="unblock" data-gid="${esc(gid)}">🌐 فتح الفرع</button>` +
+              `<button type="button" class="act-btn" data-grp-cmd="usb_block" data-gid="${esc(gid)}">🔌 قفل USB</button>` +
+              `<button type="button" class="act-btn" data-grp-msg="${esc(gid)}" data-gname="${esc(g.name)}">📢 رسالة للفرع</button>` +
+              `</div>`) +
           `</div>`
         );
       })
@@ -2970,10 +2980,10 @@
     const totalCams = dvrsList.filter((d) => d.enabled !== false).reduce((acc, d) => acc + Number(d.channels_count || d.channels || 0), 0);
     const bioOn = bioDevices.filter((d) => d.online).length;
 
+    const roleLbl = MOB_ROLE_LABELS[String(currentRole || '').toLowerCase()] || currentRole;
     $('homeHeroCard').innerHTML =
-      `<div style="font-size:12px;color:var(--gold);font-weight:800;">👋 مرحباً ${esc(currentUser)} (${esc(currentRole)})</div>` +
-      `<div style="font-size:17px;font-weight:900;margin-top:4px;">لوحة تحكم الموبايل الموحّدة</div>` +
-      `<div class="dev-meta" style="margin-top:4px;" dir="ltr">${esc(activeBaseUrl)}</div>`;
+      `<div style="font-size:12px;color:var(--gold);font-weight:800;">👋 مرحباً ${esc(currentUser)} · ${esc(roleLbl)}</div>` +
+      `<div style="font-size:17px;font-weight:900;margin-top:4px;">${isMobExecutiveOwner() ? 'لوحة المتابعة التنفيذية الآمنة' : 'لوحة تحكم الموبايل الموحّدة'}</div>`;
 
     $('homeSummaryGrid').innerHTML =
       `<div class="card"><div style="font-size:22px;font-weight:900;color:#34d399;">${onDevs}/${devicesList.length}</div><div class="dev-meta">أجهزة الفروع المتصلة (${blkDevs} مقفول)</div></div>` +
@@ -2986,10 +2996,17 @@
   // NAVIGATION & EVENT BINDINGS
   // =========================================================================
   const MOB_ROLE_LABELS = {
+    super: '👑 سوبر أدمن',
+    owner: '👑 المالك التنفيذي · وضع آمن',
+    admin: '🛡️ مدير النظام',
     branch_manager: '🏢 مدير فرع',
     area_manager: '🗺️ مدير منطقة',
     sales_manager: '📊 مدير مبيعات',
   };
+
+  function isMobExecutiveOwner(r = currentRole) {
+    return Boolean(authToken) && String(r || '').trim().toLowerCase() === 'owner';
+  }
 
   function isMobScopedRole(r = currentRole) {
     return Boolean(authToken) && MOB_SCOPED_ROLES.has(String(r || '').trim().toLowerCase());
@@ -3070,9 +3087,11 @@
 
   function syncMobileSkinUi() {
     const isSuper = isMobSuperAdmin();
+    const isOwner = isMobExecutiveOwner();
     const isScoped = isMobScopedRole();
-    const isViewerOrScoped = isScoped || String(currentRole || '').toLowerCase() === 'viewer';
+    const isViewerOrScoped = isScoped || isOwner || String(currentRole || '').toLowerCase() === 'viewer';
     document.body.classList.toggle('mob-scoped-role', isScoped);
+    document.body.classList.toggle('mob-owner-role', isOwner);
     document.body.classList.toggle('mob-scoped-no-bio', isScoped && !currentScopePerms.allow_biometrics);
     document.body.classList.toggle('mob-scoped-no-audio', isScoped && !currentScopePerms.allow_audio);
     document.body.classList.remove('mob-scoped-no-talk');
@@ -3100,7 +3119,7 @@
     if (subEl) {
       subEl.textContent = isScoped
         ? (MOB_ROLE_LABELS[String(currentRole || '').toLowerCase()] || 'متابعة الفروع') + (currentScopePerms.allow_biometrics ? ' · الكاميرات والحضور' : ' · الكاميرات')
-        : 'الإدارة الذكية والكاميرات المباشرة';
+        : (isOwner ? '👑 المالك التنفيذي · وضع المتابعة الآمن' : 'الإدارة الذكية والكاميرات المباشرة');
     }
   }
 
@@ -3328,6 +3347,10 @@
     // Device command
     const devCmdBtn = target.closest('[data-dev-cmd]');
     if (devCmdBtn) {
+      if (isMobExecutiveOwner()) {
+        toast('👑 وضع المتابعة الآمن للمالك — لا يمكن تعديل أو قفل/فتح الأجهزة');
+        return;
+      }
       const id = devCmdBtn.getAttribute('data-id');
       const cmd = devCmdBtn.getAttribute('data-dev-cmd');
       const src = devCmdBtn.getAttribute('data-src');
@@ -3387,6 +3410,10 @@
     // Group command
     const grpCmdBtn = target.closest('[data-grp-cmd]');
     if (grpCmdBtn) {
+      if (isMobExecutiveOwner()) {
+        toast('👑 وضع المتابعة الآمن للمالك — لا يمكن تعديل أو قفل/فتح الفروع');
+        return;
+      }
       const gid = grpCmdBtn.getAttribute('data-gid');
       const cmd = grpCmdBtn.getAttribute('data-grp-cmd');
       grpCmdBtn.disabled = true;
@@ -3431,6 +3458,7 @@
 
     const rmSiteBtn = target.closest('[data-rm-site]');
     if (rmSiteBtn) {
+      if (isMobExecutiveOwner()) return;
       const site = rmSiteBtn.getAttribute('data-rm-site');
       try {
         await rpc('remove_site', { site });

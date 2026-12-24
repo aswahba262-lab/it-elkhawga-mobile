@@ -2345,3 +2345,15 @@ html[data-ui-skin="executive"] .toast-box {
 body.wall-fullscreen .cam-wall-footer {
   display: none !important;
 }
+
+/* Executive Owner Safe Full-Visibility Mode on Mobile */
+body.mob-owner-role [data-dev-sub="sites"],
+body.mob-owner-role [data-alr-sub="whatsapp"],
+body.mob-owner-role [data-dev-cmd],
+body.mob-owner-role [data-grp-cmd],
+body.mob-owner-role [data-grp-msg],
+body.mob-owner-role [data-rm-site],
+body.mob-owner-role #mobDvrAdminBtn,
+body.mob-owner-role #ackAllAlertsBtn {
+  display: none !important;
+}
