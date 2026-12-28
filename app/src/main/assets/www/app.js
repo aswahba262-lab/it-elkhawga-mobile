@@ -1175,18 +1175,23 @@
               }
             };
 
+            let lastSlotTrimAt = 0;
             sb.addEventListener('updateend', () => {
               st.appending = false;
               tryPlay();
-              try {
-                if (!sb.updating && st.vid.buffered && st.vid.buffered.length > 0) {
-                  const s0 = st.vid.buffered.start(0);
-                  if (st.vid.currentTime - s0 > 16) {
-                    sb.remove(s0, st.vid.currentTime - 4);
-                    return;
+              const nowT = Date.now();
+              if (nowT - lastSlotTrimAt > 3200) {
+                lastSlotTrimAt = nowT;
+                try {
+                  if (!sb.updating && st.vid.buffered && st.vid.buffered.length > 0) {
+                    const s0 = st.vid.buffered.start(0);
+                    if (st.vid.currentTime - s0 > 14) {
+                      sb.remove(s0, st.vid.currentTime - 7);
+                      return;
+                    }
                   }
-                }
-              } catch (_) { }
+                } catch (_) { }
+              }
               pump(st);
             });
 
@@ -1966,8 +1971,13 @@
   function setWallFullscreen(on) {
     document.body.classList.toggle('wall-fullscreen', Boolean(on));
     if ($('camExitWallFsBtn')) $('camExitWallFsBtn').style.display = on ? 'block' : 'none';
-    if (on) enterNativeFs(document.documentElement, true);
-    else exitNativeFs();
+    if (on) {
+      enterNativeFs(document.documentElement, true);
+    } else {
+      if (mobTalkTarget) stopMobTalk(true);
+      if (mobAudioTarget) stopMobAudio(true);
+      exitNativeFs();
+    }
   }
 
   // --- Enlarged Camera Theater Modal (Main Stream HD + Pinch Zoom + Swipe) ---
@@ -2029,8 +2039,8 @@
   function isTheaterPanelOpen() {
     const ptzOpen = $('camPtzBar') && $('camPtzBar').style.display !== 'none';
     const pbOpen = $('camPlaybackBar') && $('camPlaybackBar').style.display !== 'none';
-    const volOpen = $('camAudioVolBar') && $('camAudioVolBar').style.display !== 'none';
-    return Boolean(ptzOpen || pbOpen || volOpen || mobTalkTarget);
+    // Only keep bars pinned when PTZ wheel or Playback timeline is explicitly open; allow clean auto-hide even when Sound or Mic is ON!
+    return Boolean(ptzOpen || pbOpen);
   }
 
   function scheduleTheaterHudAutoHide() {
@@ -2039,7 +2049,7 @@
       const m = $('camModal');
       if (!m || !camModalState || isTheaterPanelOpen()) return;
       m.classList.add('hud-hidden');
-    }, 3600);
+    }, 2600);
   }
 
   function showTheaterHud(keepOpen) {
@@ -2146,12 +2156,12 @@
     const nextEpoch = ((camModalState && camModalState.epoch) || 0) + 1;
     camModalState = { tiles: allTiles, index: safeIdx, tile, hd: wantHd, epoch: nextEpoch, player: null };
 
+    // Always stop previous camera's Mic & Audio when switching to a DIFFERENT channel (keep only if toggling SD <-> HD on the exact same camera)
     if (mobTalkTarget && !isMobTalkActive(tile.dvrId, tile.channel)) {
       stopMobTalk(true);
     }
-    if (wasAudioOn && !isMobAudioPlaying(tile.dvrId, tile.channel)) {
-      if (tile.hasMic) toggleMobAudio(tile);
-      else stopMobAudio(true);
+    if (mobAudioTarget && !isMobAudioPlaying(tile.dvrId, tile.channel)) {
+      stopMobAudio(true);
     }
 
     zoomScale = 1;
@@ -2210,6 +2220,7 @@
     hideTheaterRing();
     if (theaterHudTimer) { clearTimeout(theaterHudTimer); theaterHudTimer = null; }
     if (mobTalkTarget) stopMobTalk(true);
+    if (mobAudioTarget) stopMobAudio(true);
     if (camModalState.player) {
       try { camModalState.player.stop(); } catch (_) { }
     }
@@ -2235,13 +2246,73 @@
 
   function startSingleMsePlayer(tile, wantHd, myModalEpoch) {
     let cancelled = false;
-    const ctrl = new AbortController();
+    let ctrl = null;
     const vid = $('camModalVideo');
     const statusEl = $('camModalStatus');
     let msUrl = '';
     let healthTimer = null;
+    let retryTimer = null;
+    let fallbackWatchdog = null;
+    let activeCanPlayFn = null;
+    let activeErrFn = null;
+    let mseRetryCount = 0;
 
-    (async () => {
+    const detachVidHandlers = () => {
+      if (vid && activeCanPlayFn) {
+        try { vid.removeEventListener('canplay', activeCanPlayFn); } catch (_) { }
+        activeCanPlayFn = null;
+      }
+      if (vid && activeErrFn) {
+        try { vid.removeEventListener('error', activeErrFn); } catch (_) { }
+        activeErrFn = null;
+      }
+    };
+
+    const cleanupMseAttempt = () => {
+      detachVidHandlers();
+      if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
+      if (ctrl) { try { ctrl.abort(); } catch (_) { } ctrl = null; }
+      if (vid) {
+        try { vid.pause(); } catch (_) { }
+        try {
+          if (vid.hasAttribute('src') || vid.src) {
+            vid.removeAttribute('src');
+            vid.load();
+          }
+        } catch (_) { }
+      }
+      if (msUrl) {
+        try { URL.revokeObjectURL(msUrl); } catch (_) { }
+        msUrl = '';
+      }
+    };
+
+    let modalFallbackActive = false;
+    const fbCtrl = new AbortController();
+    let modalJpgUrl = '';
+
+    const scheduleMseSelfHeal = (reason) => {
+      if (cancelled || modalFallbackActive || !camModalState || camModalState.epoch !== myModalEpoch) return;
+      cleanupMseAttempt();
+      mseRetryCount += 1;
+      if (mseRetryCount > 4) {
+        startModalJpegFallback();
+        return;
+      }
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => {
+        if (!cancelled && !modalFallbackActive && camModalState && camModalState.epoch === myModalEpoch) {
+          runMseAttempt();
+        }
+      }, mseRetryCount === 1 ? 300 : Math.min(2500, mseRetryCount * 700));
+    };
+
+    const runMseAttempt = async () => {
+      if (cancelled || modalFallbackActive || !camModalState || camModalState.epoch !== myModalEpoch) return;
+      cleanupMseAttempt();
+      ctrl = new AbortController();
+      const myCtrl = ctrl;
+
       const qs = new URLSearchParams({
         dvr_id: tile.dvrId,
         channel: String(tile.channel),
@@ -2257,8 +2328,9 @@
         const resp = await fetch(url, {
           method: 'GET',
           headers: authToken ? { Authorization: 'Bearer ' + authToken } : {},
-          signal: ctrl.signal,
+          signal: myCtrl.signal,
         });
+        if (cancelled || myCtrl.signal.aborted) return;
         if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
 
         const mime = resp.headers.get('X-Codec-Mime') || 'video/mp4; codecs="avc1.640020"';
@@ -2275,7 +2347,7 @@
           const tm = setTimeout(() => reject(new Error('sourceopen timeout')), 3000);
           ms.addEventListener('sourceopen', () => { clearTimeout(tm); resolve(); }, { once: true });
         });
-        if (cancelled) return;
+        if (cancelled || myCtrl.signal.aborted) return;
 
         const sb = ms.addSourceBuffer(mime);
         sb.mode = 'segments';
@@ -2283,9 +2355,10 @@
         let appending = false;
         let started = false;
         const t0 = Date.now();
+        let lastTrimAt = 0;
 
         const pump = () => {
-          if (cancelled || !sb || ms.readyState !== 'open' || appending || sb.updating || !queue.length) return;
+          if (cancelled || myCtrl.signal.aborted || !sb || ms.readyState !== 'open' || appending || sb.updating || !queue.length) return;
           appending = true;
           let chunk;
           if (queue.length === 1) chunk = queue.shift();
@@ -2296,11 +2369,26 @@
             let off = 0;
             while (queue.length) { const p = queue.shift(); chunk.set(p, off); off += p.byteLength; }
           }
-          try { sb.appendBuffer(chunk); } catch (_) { appending = false; }
+          try {
+            sb.appendBuffer(chunk);
+          } catch (err) {
+            appending = false;
+            // CRITICAL ANDROID WEBVIEW FIX: NEVER drop raw fMP4 bytes on QuotaExceededError (dropping mid-box bytes causes MEDIA_ERR_DECODE -> black screen at ~30s)!
+            const isQuota = Boolean(err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || ''))));
+            if (isQuota && vid && vid.buffered && vid.buffered.length > 0 && !sb.updating) {
+              const s0 = vid.buffered.start(0);
+              const safeCut = vid.currentTime - 7;
+              if (safeCut > s0 + 1) {
+                queue.unshift(chunk);
+                try { sb.remove(s0, safeCut); return; } catch (_) { }
+              }
+            }
+            scheduleMseSelfHeal('quota_or_append_err');
+          }
         };
 
         const maybePlay = () => {
-          if (started || cancelled || modalFallbackActive || vid.readyState < 2 || !(vid.videoWidth > 0)) return;
+          if (started || cancelled || myCtrl.signal.aborted || modalFallbackActive || vid.readyState < 2 || !(vid.videoWidth > 0)) return;
           let span = 0;
           try {
             if (vid.buffered && vid.buffered.length > 0) {
@@ -2314,6 +2402,7 @@
           } catch (_) { }
           if (span >= 0.08 || vid.readyState >= 3 || Date.now() - t0 > 950) {
             started = true;
+            mseRetryCount = 0;
             vid.style.display = 'block';
             if ($('camModalImg')) $('camModalImg').style.display = 'none';
             statusEl.style.display = 'none';
@@ -2326,27 +2415,57 @@
         sb.addEventListener('updateend', () => {
           appending = false;
           maybePlay();
-          try {
-            if (!sb.updating && vid.buffered && vid.buffered.length > 0) {
-              const s0 = vid.buffered.start(0);
-              if (vid.currentTime - s0 > 18) {
-                sb.remove(s0, vid.currentTime - 4);
-                return;
+          const nowT = Date.now();
+          if (nowT - lastTrimAt > 3000) {
+            lastTrimAt = nowT;
+            try {
+              if (!sb.updating && vid.buffered && vid.buffered.length > 0) {
+                const s0 = vid.buffered.start(0);
+                // Proactive 7-14s GOP-safe mobile ring buffer keeps Android WebView well below its ~12-15MB MSE quota forever!
+                if (vid.currentTime - s0 > 14) {
+                  sb.remove(s0, vid.currentTime - 7);
+                  return;
+                }
               }
-            }
-          } catch (_) { }
+            } catch (_) { }
+          }
           pump();
         });
-        vid.addEventListener('canplay', maybePlay);
+
+        activeCanPlayFn = maybePlay;
+        activeErrFn = () => {
+          if (cancelled || myCtrl.signal.aborted) return;
+          scheduleMseSelfHeal('video_decode_err');
+        };
+        vid.addEventListener('canplay', activeCanPlayFn);
+        vid.addEventListener('error', activeErrFn);
 
         let lastPos = -1;
         let stalls = 0;
+        let emptyBufTicks = 0;
         healthTimer = setInterval(() => {
-          if (cancelled || !started || !vid.buffered || !vid.buffered.length) return;
+          if (cancelled || myCtrl.signal.aborted) return;
+          if (vid.error || ms.readyState !== 'open') {
+            scheduleMseSelfHeal('ms_closed_or_err');
+            return;
+          }
+          if (!started) return;
+          if (!vid.buffered || !vid.buffered.length) {
+            emptyBufTicks += 1;
+            if (emptyBufTicks >= 5) scheduleMseSelfHeal('empty_buf');
+            return;
+          }
+          emptyBufTicks = 0;
           try {
             const bLen = vid.buffered.length;
+            const firstStart = vid.buffered.start(0);
             const lastStart = vid.buffered.start(bLen - 1);
             const bufEnd = vid.buffered.end(bLen - 1);
+            if (vid.currentTime < firstStart - 0.05) {
+              vid.currentTime = firstStart + 0.04;
+            } else if (bLen > 1 && vid.currentTime < lastStart - 0.05 && vid.currentTime >= vid.buffered.end(0) - 0.15) {
+              vid.currentTime = Math.max(lastStart, bufEnd - 0.35);
+            }
             const cur = Number(vid.currentTime || 0);
             const lag = bufEnd - cur;
             if (lag > 2.4) {
@@ -2358,10 +2477,14 @@
             }
             if (Math.abs(cur - lastPos) < 0.02) {
               stalls += 1;
+              if (stalls >= 6) {
+                stalls = 0;
+                scheduleMseSelfHeal('frozen_playhead');
+                return;
+              }
               if (stalls >= 2 && lag > 0.3) {
                 vid.currentTime = Math.max(lastStart, bufEnd - 0.3);
                 vid.play().catch(() => { });
-                stalls = 0;
               }
             } else {
               lastPos = cur;
@@ -2371,28 +2494,36 @@
         }, 1000);
 
         const reader = resp.body.getReader();
-        while (!cancelled && camModalState && camModalState.epoch === myModalEpoch) {
+        while (!cancelled && !myCtrl.signal.aborted && camModalState && camModalState.epoch === myModalEpoch) {
           const { done, value } = await reader.read();
-          if (done || cancelled) break;
+          if (done || cancelled || myCtrl.signal.aborted) break;
           if (value && value.byteLength) {
             queue.push(value);
-            if (queue.length > 35) queue.splice(0, queue.length - 18);
+            // NEVER splice raw fMP4 bytes mid-box! If decoder falls severely behind, cleanly reconnect on a fresh keyframe.
+            if (queue.length > 150) {
+              scheduleMseSelfHeal('queue_overflow');
+              return;
+            }
             pump();
           }
         }
+        // If stream ended naturally (e.g., transient server/DVR drop), seamlessly self-heal instead of leaving screen black!
+        if (!cancelled && !myCtrl.signal.aborted && camModalState && camModalState.epoch === myModalEpoch) {
+          scheduleMseSelfHeal('stream_eof');
+        }
       } catch (_) {
-        if (cancelled || !camModalState || camModalState.epoch !== myModalEpoch) return;
-        startModalJpegFallback();
+        if (cancelled || myCtrl.signal.aborted || !camModalState || camModalState.epoch !== myModalEpoch) return;
+        scheduleMseSelfHeal('fetch_err');
       }
-    })();
+    };
 
-    let modalFallbackActive = false;
-    const fbCtrl = new AbortController();
-    let modalJpgUrl = '';
+    runMseAttempt();
+
     function startModalJpegFallback() {
       if (cancelled || modalFallbackActive || !camModalState || camModalState.epoch !== myModalEpoch) return;
       modalFallbackActive = true;
-      try { ctrl.abort(); } catch (_) { }
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      cleanupMseAttempt();
       vid.style.display = 'none';
       const im = $('camModalImg');
       (async () => {
@@ -2475,11 +2606,7 @@
       })();
     }
 
-    vid.addEventListener('error', () => {
-      if (vid.style.display === 'none') startModalJpegFallback();
-    }, { once: true });
-
-    setTimeout(() => {
+    fallbackWatchdog = setTimeout(() => {
       if (!cancelled && camModalState && camModalState.epoch === myModalEpoch && vid.style.display === 'none' && !modalFallbackActive) {
         startModalJpegFallback();
       }
@@ -2488,14 +2615,10 @@
     return {
       stop: () => {
         cancelled = true;
-        if (healthTimer) clearInterval(healthTimer);
-        try { ctrl.abort(); } catch (_) { }
+        if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+        if (fallbackWatchdog) { clearTimeout(fallbackWatchdog); fallbackWatchdog = null; }
+        cleanupMseAttempt();
         try { fbCtrl.abort(); } catch (_) { }
-        try { vid.pause(); } catch (_) { }
-        try { vid.removeAttribute('src'); } catch (_) { }
-        if (msUrl) {
-          try { URL.revokeObjectURL(msUrl); } catch (_) { }
-        }
         if (modalJpgUrl) {
           try { URL.revokeObjectURL(modalJpgUrl); } catch (_) { }
         }
@@ -3715,15 +3838,20 @@
       return;
     }
     toggleMobAudio(camModalState.tile);
+    scheduleTheaterHudAutoHide();
   });
   on('camModalTalkBtn', 'click', () => {
-    if (camModalState && camModalState.tile) toggleMobTalk(camModalState.tile);
+    if (camModalState && camModalState.tile) {
+      toggleMobTalk(camModalState.tile);
+      scheduleTheaterHudAutoHide();
+    }
   });
   on('camAudioVolSlider', 'input', (ev) => {
     const pct = Number(ev.target.value || 150);
     mobAudioVolume = pct / 100;
     if ($('camAudioVolVal')) $('camAudioVolVal').textContent = pct + '%';
     if (mobAudioGain) mobAudioGain.gain.value = mobAudioVolume;
+    scheduleTheaterHudAutoHide();
   });
   on('camModalFsBtn', 'click', () => {
     theaterLandscape = !theaterLandscape;
@@ -4002,7 +4130,8 @@
     vid.style.display = 'block';
     vid.controls = true;
     vid.playsInline = true;
-    vid.muted = false;
+    // Start playback muted by default on all cameras so analog BNC channels never crackle; user taps 🔇/🔊 to listen on mic cameras
+    vid.muted = true;
     vid.onvolumechange = () => syncMobAudioUi();
     vid.onloadeddata = null;
     vid.onerror = null;
@@ -4294,10 +4423,10 @@
     }, { passive: true });
 
     stage.addEventListener('touchend', (e) => {
-      if (zoomScale <= 1.05 && e.changedTouches.length === 1 && camModalState) {
+      if (e.changedTouches.length === 1 && camModalState) {
         const dx = e.changedTouches[0].clientX - touchStartX;
         const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
-        if (Math.abs(dx) > 65 && dy < 70) {
+        if (zoomScale <= 1.05 && Math.abs(dx) > 65 && dy < 70) {
           if (dx > 0) openCamModal(camModalState.tiles, camModalState.index + 1, camModalState.hd);
           else openCamModal(camModalState.tiles, camModalState.index - 1, camModalState.hd);
         } else if (Math.abs(dx) < 12 && dy < 12 && (Date.now() - lastTapAt > 240 || Date.now() - lastTapAt < 200)) {
